@@ -222,21 +222,42 @@ def test_pending_action_follows_night_steps_and_buzzes_everyone():
     assert cl['D'].post('/api/rooms/r1/action', data={'action_type': 'doctor_save', 'target': ''}).get_json()['success']
     assert room['buzz'] == buzz0 + 3
 
+    # the doctor was the last valid night action -> the day starts on its own
     hs = state(host)
-    assert hs['host']['night_complete'] is True
-    steps = {s['name']: s for s in hs['host']['night_steps']}
-    assert steps['mafia']['done'] and steps['mafia']['choice'] == 'V'
-    assert steps['framer']['present'] is False
+    assert hs['phase'] == 'day'
+    assert hs['host']['night_complete'] is False  # only meaningful during the night
 
-    # a failed / out-of-turn action does not buzz
+    # a late action is rejected and does not buzz
     bad = cl['D'].post('/api/rooms/r1/action', data={'action_type': 'doctor_save', 'target': 'M'})
+    assert bad.status_code == 400
     assert room['buzz'] == buzz0 + 3
 
-    # host actions bump rev but never buzz
-    host.post('/api/rooms/r1/start-day')
+    # host start-day is no longer needed (and is rejected outside the night)
+    assert host.post('/api/rooms/r1/start-day').status_code == 400
     assert room['buzz'] == buzz0 + 3
     s = state(cl['W'])
     assert s['phase'] == 'day' and s['last_night']['killed'] == ['V']
+
+
+def test_day_starts_only_when_every_present_role_has_acted():
+    host, cl = setup_game({'M': 'Mafia', 'D': 'Doctor', 'V': 'Villager', 'W': 'Villager', 'X': 'Villager'})
+    host.post('/api/rooms/r1/start-game')
+    room = rooms['r1']
+    cl['M'].post('/api/rooms/r1/action', data={'action_type': 'mafia_final', 'target': 'V'})
+    assert room['phase'] == 'night'
+    rev = room['rev']
+    cl['D'].post('/api/rooms/r1/action', data={'action_type': 'doctor_save', 'target': 'V'})
+    assert room['phase'] == 'day' and room['rev'] > rev
+    s = state(cl['X'])
+    assert s['phase'] == 'day' and s['last_night']['killed'] == []
+
+
+def test_host_can_still_end_the_night_early():
+    host, cl = setup_game({'M': 'Mafia', 'D': 'Doctor', 'V': 'Villager', 'W': 'Villager', 'X': 'Villager'})
+    host.post('/api/rooms/r1/start-game')
+    cl['M'].post('/api/rooms/r1/action', data={'action_type': 'mafia_final', 'target': 'V'})
+    assert host.post('/api/rooms/r1/start-day').get_json()['killed'] == ['V']
+    assert rooms['r1']['phase'] == 'day'
 
 
 def test_cop_skip_gives_no_report():

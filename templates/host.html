@@ -238,7 +238,7 @@
       const cur = steps.find(s => s.current && !s.done);
       return `<div class="status-card night"><div class="section-label">Night ${S.night_no}</div>
         <div class="headline">${done ? 'Everyone has acted' : cur ? `${h(cur.label)}, wake up` : 'Night in progress'}</div>
-        <div class="detail">${done ? 'Reveal what happened when you’re ready.' : 'You get an alert each time a role finishes.'}</div>
+        <div class="detail">${done ? 'Reveal what happened when you’re ready.' : 'You get an alert each time a role finishes. The day starts on its own once everyone has acted.'}</div>
         <div class="steps mt-16">${list || '<div class="empty">No night roles are alive.</div>'}</div>
         <div class="stack mt-16">
           <button class="btn ${done ? 'day' : 'outline'} lg block" data-day>${done ? 'Reveal results & start day' : 'End night early'}</button>

@@ -281,6 +281,30 @@ def _send_host_push(room_name, room, payload):
     threading.Thread(target=worker, daemon=True).start()
 
 
+def _day_push_payload(room_name, room, action_type, result):
+    """Notification for the host when the last night action automatically started the day."""
+    done_step = next((s['name'] for s in NIGHT_SEQUENCE if action_type in s['actions']), '')
+    done_label = STEP_LABELS.get(done_step, 'The last role')
+    killed = result.get('killed') or []
+    if killed:
+        news = ', '.join(killed) + (' was' if len(killed) == 1 else ' were') + ' killed.'
+    else:
+        news = 'No one died.'
+    if result.get('muted'):
+        news += f" {result['muted']} is muted."
+    if result.get('phase') == 'finished':
+        winner = {'mafia': 'Mafia win', 'villagers': 'Villagers win'}.get(result.get('winner'), 'it\u2019s over')
+        title = f'\u2600 Game over - {winner}'
+    else:
+        title = '\u2600 Day has started'
+    return {
+        'title': title,
+        'body': f'{done_label} finished. {news} Wake the town.',
+        'url': url_for('host_dashboard', room_name=room_name),
+        'tag': f'day-{room_name}-{room.get("buzz", 0)}',
+    }
+
+
 def _night_push_payload(room_name, room, action_type):
     """Notification text for the host after `action_type` was completed."""
     done_step = next((s['name'] for s in NIGHT_SEQUENCE if action_type in s['actions']), '')
@@ -446,8 +470,14 @@ def bump_room_revision(response):
                             body = response.get_json(silent=True) or {}
                             if body.get('success'):
                                 room['buzz'] = room.get('buzz', 0) + 1
-                                _send_host_push(rn, room, _night_push_payload(
-                                    rn, room, request.form.get('action_type', '')))
+                                action_type = request.form.get('action_type', '')
+                                if _night_complete(room):
+                                    # every valid night action is in -> start the day automatically
+                                    result = _start_day(room)
+                                    _bump_rev(room)
+                                    _send_host_push(rn, room, _day_push_payload(rn, room, action_type, result))
+                                else:
+                                    _send_host_push(rn, room, _night_push_payload(rn, room, action_type))
     except Exception:
         pass
     return response
@@ -1701,6 +1731,53 @@ def api_advance_night_step(room_name):
         return jsonify({'success': True, 'advanced': advanced, 'night_step': room.get('night_step')})
 
 
+def _start_day(room):
+    """Resolve the night and move the room to day (or finished). Caller holds `lock` and has
+    checked the room is in the night phase. Used by the host's start-day button and when the
+    last valid night action is completed."""
+    # Resolve night actions via helper
+    actions = room.get('night_actions', {})
+    framer_pick = actions.get('framer_pick')
+
+    resolved = _resolve_night_actions(room)
+    deaths = resolved.get('killed', [])
+    muted = resolved.get('muted')
+
+    # generate private reports (cop) — if cop action was taken it should already have been persisted in api_night_action,
+    # but ensure cop result exists if cop_check key present
+    room['night_reports'] = room.get('night_reports', {})
+    cop_target = actions.get('cop_check') if 'cop_check' in actions else None
+    if cop_target:
+        role = room.get('assignments', {}).get(cop_target)
+        revealed = ''
+        if role and role.lower().find('godfather') != -1:
+            revealed = 'Villager'
+        elif framer_pick and cop_target == framer_pick:
+            revealed = 'Mafia'
+        else:
+            revealed = room.get('assignment_factions', {}).get(cop_target) or get_faction_for_role(role) or 'Unknown'
+
+        cop_players = [p for p, r in room.get('assignments', {}).items() if (r or '').lower().find('cop') != -1 or (r or '').lower().find('sheriff') != -1]
+        for cp in cop_players:
+            room.setdefault('night_reports', {})[cp] = {'checked': cop_target, 'result': revealed}
+
+    # check for win condition
+    winner = _check_win_condition(room)
+    if winner:
+        room['game_over'] = True
+        room['winner'] = winner
+        room['phase'] = 'finished'
+    else:
+        room['phase'] = 'day'
+
+    return {'killed': deaths, 'muted': actions.get('sheriff_mute'), 'phase': room.get('phase'), 'winner': room.get('winner')}
+
+
+def _night_complete(room):
+    """True when every night role that is present has acted (same rule the host screen uses)."""
+    return room.get('phase') == 'night' and all((s['done'] or not s['present']) for s in _night_steps_overview(room))
+
+
 @app.route('/api/rooms/<room_name>/start-day', methods=['POST'])
 def api_start_day(room_name):
     """Host resolves night actions and moves to day; reveals killed players and muted player."""
@@ -1716,43 +1793,9 @@ def api_start_day(room_name):
     with lock:
         if room.get('phase') != 'night':
             return jsonify({'error': 'Not in night phase'}), 400
+        result = _start_day(room)
 
-        # Resolve night actions via helper
-        actions = room.get('night_actions', {})
-        framer_pick = actions.get('framer_pick')
-
-        resolved = _resolve_night_actions(room)
-        deaths = resolved.get('killed', [])
-        muted = resolved.get('muted')
-
-        # generate private reports (cop) — if cop action was taken it should already have been persisted in api_night_action,
-        # but ensure cop result exists if cop_check key present
-        room['night_reports'] = room.get('night_reports', {})
-        cop_target = actions.get('cop_check') if 'cop_check' in actions else None
-        if cop_target:
-            role = room.get('assignments', {}).get(cop_target)
-            revealed = ''
-            if role and role.lower().find('godfather') != -1:
-                revealed = 'Villager'
-            elif framer_pick and cop_target == framer_pick:
-                revealed = 'Mafia'
-            else:
-                revealed = room.get('assignment_factions', {}).get(cop_target) or get_faction_for_role(role) or 'Unknown'
-
-            cop_players = [p for p, r in room.get('assignments', {}).items() if (r or '').lower().find('cop') != -1 or (r or '').lower().find('sheriff') != -1]
-            for cp in cop_players:
-                room.setdefault('night_reports', {})[cp] = {'checked': cop_target, 'result': revealed}
-
-        # check for win condition
-        winner = _check_win_condition(room)
-        if winner:
-            room['game_over'] = True
-            room['winner'] = winner
-            room['phase'] = 'finished'
-        else:
-            room['phase'] = 'day'
-
-    return jsonify({'success': True, 'killed': deaths, 'muted': actions.get('sheriff_mute'), 'phase': room.get('phase'), 'winner': room.get('winner')})
+    return jsonify({'success': True, **result})
 
 
 @app.route('/api/rooms/<room_name>/action', methods=['POST'])

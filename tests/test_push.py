@@ -115,12 +115,27 @@ def test_night_actions_push_to_host_only(sent):
     cl['C'].post('/api/rooms/r1/action', data={'action_type': 'cop_check', 'target': 'M'})
     cl['D'].post('/api/rooms/r1/action', data={'action_type': 'doctor_save', 'target': ''})
     sent.flush()
-    assert [json.loads(c['data'])['title'] for c in sent] == ['✓ Mafia is done', '✓ Cop is done', '✓ Doctor is done']
-    assert json.loads(sent[-1]['data'])['body'].startswith('All night actions are done')
+    # the doctor was the last role -> one notification that the day started, with the news
+    titles = [json.loads(c['data'])['title'] for c in sent]
+    assert titles == ['✓ Mafia is done', '✓ Cop is done', '☀ Day has started']
+    assert json.loads(sent[-1]['data'])['body'] == 'Doctor finished. V was killed. Wake the town.'
+    assert rooms['r1']['phase'] == 'day'
 
     # host actions never push
     host.post('/api/rooms/r1/start-day')
+    host.post('/api/rooms/r1/start-night')
     assert len(sent.flush()) == 3
+
+
+def test_game_over_push_when_the_night_ends_the_game(sent):
+    host, cl = setup_game({'M': 'Mafia', 'V': 'Villager', 'W': 'Villager'})
+    host.post('/api/rooms/r1/push-subscribe', json={'subscription': fake_sub()})
+    host.post('/api/rooms/r1/start-game')
+    cl['M'].post('/api/rooms/r1/action', data={'action_type': 'mafia_final', 'target': 'V'})
+    p = json.loads(sent.flush()[-1]['data'])
+    assert p['title'] == '☀ Game over - Mafia win'
+    assert p['body'] == 'Mafia finished. V was killed. Wake the town.'
+    assert rooms['r1']['phase'] == 'finished'
 
 
 def test_no_subscription_no_push(sent):
@@ -173,7 +188,7 @@ def test_real_push_is_signed_and_decryptable():
         browser_key = ec.generate_private_key(ec.SECP256R1())
         browser_pub = browser_key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
         auth = os.urandom(16)
-        host, cl = setup_game({'M': 'Mafia', 'V': 'Villager', 'W': 'Villager'})
+        host, cl = setup_game({'M': 'Mafia', 'D': 'Doctor', 'V': 'Villager', 'W': 'Villager'})
         # bypass the https-only check for the local test push service
         endpoint = f'http://127.0.0.1:{srv.server_port}/push/1'
         rooms['r1']['push_subs'] = {endpoint: {
