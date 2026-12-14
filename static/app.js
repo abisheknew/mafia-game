@@ -368,10 +368,74 @@
     return { stop, start, rerender() { /* roles may have changed */ } };
   };
 
-  // service worker: kept tiny; never caches pages
+  // service worker: kept tiny; never caches pages. Served from /sw.js (scope "/") so it can
+  // receive the host's push notifications; the old /static/ registration is removed.
+  M.swReady = null;
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => { navigator.serviceWorker.register('/static/sw.js').catch(() => { }); });
+    M.swReady = navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      .then(() => navigator.serviceWorker.getRegistrations())
+      .then(regs => { regs.forEach(r => { if (r.active && /\/static\/sw\.js$/.test(r.active.scriptURL)) r.unregister(); }); })
+      .then(() => navigator.serviceWorker.ready)
+      .catch(() => null);
   }
+
+  // ---------- host night alerts via Web Push ----------
+  // iPhone: only works once the site is added to the Home Screen and opened from there.
+  function b64ToBytes(b64) {
+    const pad = '='.repeat((4 - b64.length % 4) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, c => c.charCodeAt(0));
+  }
+  M.push = {
+    isStandalone: () => window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches),
+    isIOS: () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+    supported: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+    // 'unsupported' | 'needs-install' | 'denied' | 'off' | 'on'
+    async status() {
+      if (!M.push.supported()) return (M.push.isIOS() && !M.push.isStandalone()) ? 'needs-install' : 'unsupported';
+      if (Notification.permission === 'denied') return 'denied';
+      const reg = await M.swReady;
+      const sub = reg && await reg.pushManager.getSubscription();
+      return sub && Notification.permission === 'granted' ? 'on' : 'off';
+    },
+    async _send(room, sub, unsubscribe) {
+      return M.api(M.roomApi(room, 'push-subscribe'), { method: 'POST', json: { subscription: sub.toJSON(), unsubscribe: !!unsubscribe } });
+    },
+    // must be called from a tap (iOS only shows the permission prompt after a user gesture)
+    async enable(room) {
+      if (!M.push.supported()) throw new Error(M.push.isIOS() ? 'Add this site to your Home Screen and open it from there first.' : 'This browser can’t show notifications.');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('Notifications were not allowed. Turn them on in Settings › Notifications › Mafia.');
+      const reg = await M.swReady;
+      if (!reg) throw new Error('Could not start the background service. Reload and try again.');
+      const k = await (await fetch('/api/push/key')).json();
+      if (!k.enabled || !k.publicKey) throw new Error('Push notifications are not configured on this server.');
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(k.publicKey) });
+      await M.push._send(room, sub);
+      return sub;
+    },
+    async disable(room) {
+      const reg = await M.swReady;
+      const sub = reg && await reg.pushManager.getSubscription();
+      if (!sub) return;
+      try { await M.push._send(room, sub, true); } catch (e) { }
+      await sub.unsubscribe();
+    },
+    // re-register an existing subscription with the server (rooms live in memory, so a
+    // server restart or a new room forgets it); silent, no prompt.
+    async sync(room) {
+      try {
+        if (!M.push.supported() || Notification.permission !== 'granted') return false;
+        const reg = await M.swReady;
+        const sub = reg && await reg.pushManager.getSubscription();
+        if (!sub) return false;
+        await M.push._send(room, sub);
+        return true;
+      } catch (e) { return false; }
+    },
+    test: room => M.api(M.roomApi(room, 'push-test'), { method: 'POST' }),
+  };
 
   window.Mafia = M;
 })();

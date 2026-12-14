@@ -238,7 +238,7 @@
       const cur = steps.find(s => s.current && !s.done);
       return `<div class="status-card night"><div class="section-label">Night ${S.night_no}</div>
         <div class="headline">${done ? 'Everyone has acted' : cur ? `${h(cur.label)}, wake up` : 'Night in progress'}</div>
-        <div class="detail">${done ? 'Reveal what happened when you’re ready.' : 'Phones buzz twice each time a role finishes.'}</div>
+        <div class="detail">${done ? 'Reveal what happened when you’re ready.' : 'You get an alert each time a role finishes.'}</div>
         <div class="steps mt-16">${list || '<div class="empty">No night roles are alive.</div>'}</div>
         <div class="stack mt-16">
           <button class="btn ${done ? 'day' : 'outline'} lg block" data-day>${done ? 'Reveal results & start day' : 'End night early'}</button>
@@ -298,8 +298,13 @@
       <div class="row"><div class="grow"><div class="strong">Interactive mode</div>
         <div class="muted small">On: players act on their phones at night and vote in the app. Off: you run the night out loud; the app only deals roles.</div></div>
         <label class="switch"><input type="checkbox" id="interactiveTgl" ${S.interactive ? 'checked' : ''} /><span></span></label></div>
-      <div class="row"><div class="grow"><div class="strong">Night alerts on this device</div>
-        <div class="muted small">${M.canVibrate() ? 'Vibrates twice' : 'Double beep + flash'} when a player finishes their night action.</div></div>
+      <div class="row"><div class="grow"><div class="strong">Night alert notifications</div>
+        <div class="muted small" id="pushHint">Checking…</div></div>
+        <label class="switch"><input type="checkbox" id="pushTgl" disabled /><span></span></label></div>
+      <div class="row hidden" id="pushTestRow"><div class="grow muted small">Lock your phone or switch to another app, then:</div>
+        <button class="btn sm outline" id="pushTestBtn" type="button">Send test alert</button></div>
+      <div class="row"><div class="grow"><div class="strong">On-screen alerts</div>
+        <div class="muted small">${M.canVibrate() ? 'Vibrates twice' : 'Beep + flash'} while this page is open when a player finishes their night action.</div></div>
         <label class="switch"><input type="checkbox" id="alertsTgl" ${M.alerts.enabled() ? 'checked' : ''} /><span></span></label></div>
       <form class="field" id="pwForm" autocomplete="off"><label>Join password</label>
         <div class="input-row"><input class="input" type="password" name="password" placeholder="Leave empty for none" /><button class="btn outline" type="submit">Save</button></div>
@@ -309,6 +314,7 @@
       M.toast(e.target.checked ? 'Interactive mode on' : 'Interactive mode off');
     });
     el.querySelector('#alertsTgl').onchange = e => { M.alerts.set(e.target.checked); M.unlockAudio(); if (e.target.checked) M.buzz({ force: true }); };
+    bindPush(el);
     el.querySelector('#pwForm').onsubmit = e => {
       e.preventDefault();
       const btn = e.target.querySelector('button');
@@ -453,6 +459,42 @@
     if (!(await M.confirmSheet({ title: 'Remove everyone?', body: 'All players and roles are removed. Players will have to join again.', ok: 'Remove all' }))) return;
     M.act(e.currentTarget, async () => { await api('reset', { method: 'POST' }); roles = []; rolesDirty = false; M.toast('Room cleared'); load(); });
   };
+  // ---------- night alerts via push notifications (works when the phone is locked or in another app) ----------
+  const PUSH_HINTS = {
+    'on': 'On. This phone gets a notification (sound + vibration) each time a role finishes, even when locked or in another app.',
+    'off': 'Get a notification each time a role finishes, even when your phone is locked or you’re in another app.',
+    'needs-install': 'iPhone: tap Share › Add to Home Screen, open Mafia from the Home Screen, log in as host there, then turn this on.',
+    'denied': 'Notifications are blocked. Turn them on in Settings › Notifications › Mafia, then reopen the app.',
+    'unsupported': 'This browser can’t show notifications.',
+  };
+  async function refreshPush(el) {
+    const st = await M.push.status().catch(() => 'unsupported');
+    const tgl = el.querySelector('#pushTgl');
+    tgl.checked = st === 'on';
+    tgl.disabled = st === 'unsupported' || st === 'needs-install' || st === 'denied';
+    el.querySelector('#pushHint').textContent = PUSH_HINTS[st];
+    el.querySelector('#pushTestRow').classList.toggle('hidden', st !== 'on');
+    return st;
+  }
+  function bindPush(el) {
+    const tgl = el.querySelector('#pushTgl');
+    tgl.onchange = async () => {
+      tgl.disabled = true;
+      try {
+        if (tgl.checked) { await M.push.enable(ROOM); M.toast('Night alert notifications on'); }
+        else { await M.push.disable(ROOM); M.toast('Night alert notifications off'); }
+      } catch (e) { M.toast(e.message || 'Could not change notifications'); }
+      refreshPush(el);
+    };
+    el.querySelector('#pushTestBtn').onclick = e => M.act(e.currentTarget, async () => {
+      const d = await M.push.test(ROOM);
+      M.toast(d.devices ? 'Test alert sent' : 'No device registered - turn alerts off and on again');
+    });
+    refreshPush(el);
+  }
+  // re-register this device's subscription (rooms live in server memory and can forget it)
+  M.push.sync(ROOM);
+
   document.getElementById('closeBtn').onclick = async e => {
     if (!(await M.confirmSheet({ title: 'Close this room?', body: 'The room is deleted for everyone. This can’t be undone.', ok: 'Close room' }))) return;
     M.act(e.currentTarget, async () => { await api('close', { method: 'POST' }); M.session.clearHost(); location.href = '/'; });

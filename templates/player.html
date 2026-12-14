@@ -24,14 +24,6 @@
     <summary>Settings</summary>
     <div class="body stack">
       <div class="row">
-        <div class="grow">
-          <div class="strong">Night alerts</div>
-          <div class="muted small" id="alertsHint"></div>
-        </div>
-        <label class="switch"><input type="checkbox" id="alertsToggle" /><span></span></label>
-      </div>
-      <button class="btn sm outline" id="testBuzz" type="button">Test alert</button>
-      <div class="row mt-8">
         <div class="grow muted small">Playing as <b>{{ name }}</b> in <b>{{ room_name }}</b></div>
       </div>
       <form method="post" action="{{ url_for('leave') }}" id="leaveForm">
@@ -370,13 +362,6 @@
   }
 
   // ---------- settings ----------
-  const tgl = document.getElementById('alertsToggle');
-  tgl.checked = M.alerts.enabled();
-  tgl.onchange = () => { M.alerts.set(tgl.checked); M.unlockAudio(); if (tgl.checked) M.buzz({ force: true }); };
-  document.getElementById('alertsHint').textContent = M.canVibrate()
-    ? 'Your phone vibrates twice whenever a player finishes their night action. Keep this screen open.'
-    : 'This browser can’t vibrate (iPhones don’t allow it), so you’ll get a soft double beep instead. Keep this screen open.';
-  document.getElementById('testBuzz').onclick = () => { M.unlockAudio(); setTimeout(() => M.buzz({ force: true }), 50); };
   document.getElementById('leaveForm').addEventListener('submit', async e => {
     e.preventDefault();
     const ok = await M.confirmSheet({ title: 'Leave this game?', body: 'You’ll be removed from the room. You can rejoin with the link.', ok: 'Leave game', tone: 'primary' });
@@ -389,7 +374,7 @@
   // ---------- go live ----------
   const live = M.live(ROOM, {
     onChange: load,
-    onBuzz: () => M.buzz(),
+    // night-action alerts go to the host only (see host.html), players' phones stay quiet
     onConnection: setConn,
     onClosed: () => gone('This room has closed', 'The host closed the room.'),
   });

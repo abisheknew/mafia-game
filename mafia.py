@@ -191,6 +191,114 @@ def _is_host(room_name, room):
 # Load descriptions on startup
 load_roles_data()
 
+# ----------------- Host push notifications (Web Push) -----------------
+# The host can install the site to the Home Screen and allow notifications. Each time a
+# player completes a night action the server sends a Web Push to the host's devices, so
+# the host's phone buzzes even when it is locked or showing another app (e.g. a player
+# session open in Chrome). Players are never sent pushes.
+try:
+    from pywebpush import webpush, WebPushException
+    from py_vapid import Vapid02  # RFC 8292 "vapid t=..., k=..." header (required by Apple)
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives import serialization
+    import base64, hashlib, hmac, threading
+    _PUSH_LIBS = True
+except Exception:  # pragma: no cover - push is optional
+    _PUSH_LIBS = False
+
+_vapid = None
+_vapid_public_b64 = None
+
+
+def _init_vapid():
+    """Load the VAPID key from VAPID_PRIVATE_KEY (PEM or base64url raw scalar), else derive a
+    stable one from SECRET_KEY so subscriptions survive restarts without extra config."""
+    global _vapid, _vapid_public_b64
+    if not _PUSH_LIBS:
+        return
+    try:
+        raw = (os.environ.get('VAPID_PRIVATE_KEY') or '').strip()
+        if raw.startswith('-----BEGIN'):
+            key = serialization.load_pem_private_key(raw.replace('\\n', '\n').encode(), password=None)
+        else:
+            if raw:
+                num = int.from_bytes(base64.urlsafe_b64decode(raw + '=' * (-len(raw) % 4)), 'big')
+            else:
+                digest = hmac.new(app.secret_key.encode(), b'mafia-vapid-key-v1', hashlib.sha256).digest()
+                # P-256 order is just under 2**256; reduce into [1, n-1]
+                n = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+                num = int.from_bytes(digest, 'big') % (n - 1) + 1
+            key = ec.derive_private_key(num, ec.SECP256R1())
+        _vapid = Vapid02(private_key=key)
+        pub = key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        _vapid_public_b64 = base64.urlsafe_b64encode(pub).decode().rstrip('=')
+    except Exception as e:
+        print(f"Web Push disabled: could not load VAPID key ({e})")
+        _vapid = None
+
+
+_init_vapid()
+
+
+def _push_enabled():
+    return _vapid is not None
+
+
+def _send_host_push(room_name, room, payload):
+    """Send payload to every push subscription the room's host registered. Must be called
+    with `lock` held; the network work happens on a background thread."""
+    if not _push_enabled():
+        return
+    subs = list((room.get('push_subs') or {}).values())
+    if not subs:
+        return
+    data = json.dumps(payload)
+
+    def worker():
+        for entry in subs:
+            try:
+                webpush(
+                    subscription_info=entry['sub'],
+                    data=data,
+                    vapid_private_key=_vapid,
+                    vapid_claims={'sub': entry.get('subject') or 'mailto:host@mafia.invalid'},
+                    ttl=120,
+                    headers={'Urgency': 'high'},
+                    timeout=10,
+                )
+            except WebPushException as e:
+                status = getattr(getattr(e, 'response', None), 'status_code', None)
+                if status in (404, 410):  # subscription expired / revoked
+                    with lock:
+                        r = rooms.get(room_name)
+                        if r:
+                            (r.get('push_subs') or {}).pop(entry['sub'].get('endpoint'), None)
+                else:
+                    print(f"Web Push to host of {room_name!r} failed: {e}")
+            except Exception as e:
+                print(f"Web Push to host of {room_name!r} failed: {e}")
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+def _night_push_payload(room_name, room, action_type):
+    """Notification text for the host after `action_type` was completed."""
+    done_step = next((s['name'] for s in NIGHT_SEQUENCE if action_type in s['actions']), '')
+    done_label = STEP_LABELS.get(done_step, 'A player')
+    steps = _night_steps_overview(room)
+    remaining = [s for s in steps if s['present'] and not s['done']]
+    if remaining:
+        body = f"Next: {remaining[0]['label']}"
+    else:
+        body = 'All night actions are done - wake the town.'
+    return {
+        'title': f'\u2713 {done_label} is done',
+        'body': body,
+        'url': url_for('host_dashboard', room_name=room_name),
+        'tag': f'night-{room_name}-{room.get("buzz", 0)}',
+    }
+
+
 
 def get_faction_for_role(role_name):
     if not role_name:
@@ -315,14 +423,15 @@ def _bump_rev(room):
 
 
 # Requests whose success should NOT make every client refetch game state
-_NO_REV_ENDPOINTS = {'api_room_chat', 'api_session_resume'}
+_NO_REV_ENDPOINTS = {'api_room_chat', 'api_session_resume', 'api_push_subscribe', 'api_push_test'}
 
 
 @app.after_request
 def bump_room_revision(response):
     """Any successful state-changing request against a room bumps its revision, which the
     /events stream pushes to every connected phone. A successful night action by a player
-    also bumps the room's `buzz` counter so every phone vibrates twice."""
+    also bumps the room's `buzz` counter (the host's screen alerts) and sends a
+    Web Push to the host's subscribed devices."""
     try:
         if request.method in ('POST', 'PUT', 'DELETE') and response.status_code < 400:
             if request.endpoint in _NO_REV_ENDPOINTS:
@@ -337,6 +446,8 @@ def bump_room_revision(response):
                             body = response.get_json(silent=True) or {}
                             if body.get('success'):
                                 room['buzz'] = room.get('buzz', 0) + 1
+                                _send_host_push(rn, room, _night_push_payload(
+                                    rn, room, request.form.get('action_type', '')))
     except Exception:
         pass
     return response
@@ -2368,6 +2479,74 @@ def leave():
 
     response = make_response(redirect(url_for('home')))
     return clear_player_cookies(response)
+
+# ----------------- Web Push endpoints (host only) -----------------
+@app.route('/sw.js')
+def service_worker():
+    """Serve the service worker from the site root so its scope covers /host/<room>
+    (a worker under /static/ could only control /static/ pages and receive no pushes for them)."""
+    resp = send_from_directory(app.static_folder, 'sw.js', mimetype='application/javascript')
+    resp.headers['Cache-Control'] = 'no-cache'
+    resp.headers['Service-Worker-Allowed'] = '/'
+    return resp
+
+
+@app.route('/api/push/key', methods=['GET'])
+def api_push_key():
+    return jsonify({'enabled': _push_enabled(), 'publicKey': _vapid_public_b64 if _push_enabled() else None})
+
+
+@app.route('/api/rooms/<room_name>/push-subscribe', methods=['POST'])
+def api_push_subscribe(room_name):
+    """Host registers (or removes, with {"unsubscribe": true}) a Web Push subscription."""
+    room = get_room_or_404(room_name)
+    if not room:
+        return jsonify({'error': 'Room not found or expired'}), 404
+    if not _is_host(room_name, room):
+        return jsonify({'error': 'Only the host can enable night alerts'}), 403
+    if not _push_enabled():
+        return jsonify({'error': 'Push notifications are not configured on this server'}), 503
+    data = request.get_json(silent=True) or {}
+    sub = data.get('subscription') or {}
+    endpoint = sub.get('endpoint') if isinstance(sub, dict) else None
+    keys = sub.get('keys') if isinstance(sub, dict) else None
+    if not endpoint or not isinstance(endpoint, str) or not endpoint.startswith('https://') \
+            or not isinstance(keys, dict) or not keys.get('p256dh') or not keys.get('auth'):
+        return jsonify({'error': 'Invalid subscription'}), 400
+    with lock:
+        subs = room.setdefault('push_subs', {})
+        if data.get('unsubscribe'):
+            subs.pop(endpoint, None)
+        else:
+            subs[endpoint] = {
+                'sub': {'endpoint': endpoint, 'keys': {'p256dh': keys['p256dh'], 'auth': keys['auth']}},
+                # Apple requires a contact URI in the VAPID "sub" claim; use this site's URL
+                'subject': request.host_url.rstrip('/').replace('http://', 'https://', 1),
+            }
+            # keep the newest few devices only
+            while len(subs) > 5:
+                subs.pop(next(iter(subs)))
+        count = len(subs)
+    return jsonify({'success': True, 'devices': count})
+
+
+@app.route('/api/rooms/<room_name>/push-test', methods=['POST'])
+def api_push_test(room_name):
+    room = get_room_or_404(room_name)
+    if not room:
+        return jsonify({'error': 'Room not found or expired'}), 404
+    if not _is_host(room_name, room):
+        return jsonify({'error': 'Only the host can send a test alert'}), 403
+    with lock:
+        n = len(room.get('push_subs') or {})
+        _send_host_push(room_name, room, {
+            'title': '\u2713 Night alerts are on',
+            'body': 'This is how a finished night action will look.',
+            'url': url_for('host_dashboard', room_name=room_name),
+            'tag': f'test-{room_name}-{int(time.time())}',
+        })
+    return jsonify({'success': True, 'devices': n})
+
 
 @app.route("/healthz")
 def health():
