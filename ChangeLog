@@ -9,4 +9,5 @@ Changes to be implemented in the next version
 
 Recent fixes
 ------------
+- 2026-12-14: UI redesign (host + unified player screen), live updates over SSE, persistent player sessions (/play + resume token), double vibration on every completed night action, role-privacy fixes for /players and /debug, night actions skip absent roles server-side.
 - 2026-06-10: Fixed session/cookie collision where multiple visitors could be assigned the same `device_id` (causing duplicated players). The server now issues a secure random `device_id` for visitors without a cookie and appends new players while holding the room lock. Added `simulate_joins.py` to reproduce and verify the fix.

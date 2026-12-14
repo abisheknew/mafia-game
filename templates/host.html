@@ -1,1354 +1,478 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>Mafia Host Dashboard</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="manifest" href="/static/manifest.json">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Mafia Game">
-  <link rel="apple-touch-icon" href="/static/mafia_bg_pic.jpg">
-  <style>
-    body { 
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; 
-      padding: 2rem; 
-      background: #0f172a; 
-      color: #e2e8f0; 
-      min-height: 100vh;
-      margin: 0;
-    }
-    .wrap { max-width: 900px; margin: 0 auto; }
-    h1 { 
-      margin-top: 0; 
-      font-size: 1.8rem; 
-      color: #f1f5f9;
-    }
-    .sub { 
-      color: #94a3b8; 
-      margin-bottom: 2rem; 
-    }
-    .panel { 
-      background: #1e293b; 
-      padding: 1.5rem; 
-      margin: 1rem 0; 
-      border-radius: 12px; 
-      box-shadow: 0 10px 30px rgba(0,0,0,0.3); 
-      border: 1px solid #334155;
-    }
-    .btn { 
-      padding: 0.6rem 1rem; 
-      font-size: 0.9rem; 
-      border: none; 
-      border-radius: 8px; 
-      cursor: pointer; 
-      margin-right: 0.5rem; 
-      font-weight: 600;
-      transition: all 0.2s ease;
-    }
-    .btn-success { 
-      background: #059669; 
-      color: white; 
-    }
-    .btn-success:hover { 
-      background: #047857; 
-    }
-    .btn-danger { 
-      background: #dc2626; 
-      color: white; 
-    }
-    .btn-danger:hover { 
-      background: #b91c1c; 
-    }
-    .btn:disabled { 
-      background: #475569; 
-      cursor: not-allowed; 
-      color: #94a3b8;
-    }
-    .badge { 
-      background: #2563eb; 
-      color: white; 
-      padding: 0.25rem 0.5rem; 
-      border-radius: 6px; 
-      font-size: 0.8rem; 
-    }
-    .status { 
-      padding: 1rem; 
-      border-radius: 8px; 
-      margin-bottom: 1rem; 
-    }
-    .status.waiting { 
-      background: #451a03; 
-      color: #fbbf24; 
-      border: 1px solid #92400e; 
-    }
-    .status.ready { 
-      background: #064e3b; 
-      color: #34d399; 
-      border: 1px solid #059669; 
-    }
-    .count { 
-      background: #374151; 
-      padding: 0.25rem 0.5rem; 
-      border-radius: 4px; 
-      font-weight: bold; 
-      color: #f1f5f9;
-    }
-    .small { 
-      font-size: 0.85rem; 
-      color: #94a3b8; 
-    }
-    .time { 
-      margin-top: 0.5rem; 
-    }
-    .total-count { 
-      margin-top: 1rem; 
-      font-weight: bold; 
-      color: #f1f5f9;
-    }
-    .role-input { 
-      display: flex; 
-      gap: 0.5rem; 
-      margin-bottom: 0.5rem; 
-      align-items: center; 
-    }
-    .role-input input[type="text"] { 
-      flex: 2; 
-      padding: 0.5rem; 
-      border: 1px solid #475569; 
-      border-radius: 6px; 
-      background: #374151;
-      color: #f1f5f9;
-    }
-    .role-input input[type="text"]:focus {
-      outline: none;
-      border-color: #2563eb;
-      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
-    }
-    .role-input input[type="number"] { 
-      /* make the numeric role count input physically smaller while keeping alignment */
-      flex: 0 0 auto;
-      width: 4ch;
-      max-width: 5rem;
-      padding: 0.35rem 0.45rem;
-      border: 1px solid #475569; 
-      border-radius: 6px; 
-      background: #374151;
-      color: #f1f5f9;
-    }
-    /* Faction select styling to match inputs and sizing */
-    .role-input select.role-faction {
-      flex: 0 0 auto;
-      width: 9ch;
-      max-width: 8rem;
-      padding: 0.35rem 0.45rem;
-      border: 1px solid #475569;
-      border-radius: 6px;
-      background: #374151;
-      color: #f1f5f9;
-      font-weight: 600;
-      -webkit-appearance: none;
-      appearance: none;
-    }
-    .role-input select.role-faction:focus {
-      outline: none;
-      border-color: #2563eb;
-      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
-    }
-    .role-input input[type="number"]:focus {
-      outline: none;
-      border-color: #2563eb;
-      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
-    }
-    .remove-btn { 
-      background: #dc2626; 
-      padding: 0.25rem 0.5rem; 
-      font-size: 0.8rem; 
-      color: white;
-    }
-    .remove-btn:hover {
-      background: #b91c1c;
-    }
-    
-    /* Player roles display styles */
-    .player-roles { 
-      margin-top: 1rem; 
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 0.75rem;
-    }
-    .role-card {
-      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.02));
-      border: 1px solid rgba(255,255,255,0.04);
-      padding: 0.75rem;
-      border-radius: 10px;
-      box-shadow: 0 6px 18px rgba(2,6,23,0.45);
-      transition: transform 220ms cubic-bezier(.2,.9,.2,1), box-shadow 220ms cubic-bezier(.2,.9,.2,1), opacity 220ms ease;
-      min-height: 48px;
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-    }
-    /* initial (hidden) state to allow smooth entrance */
-    .role-card { opacity: 0; transform: translateY(6px) scale(0.995); }
-    .role-card.show { opacity: 1; transform: translateY(0) scale(1); }
-    .role-card:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(2,6,23,0.55); }
-    .role-card-header { display:flex; align-items:center; gap:0.5rem; }
-    .role-card-title { font-weight:700; color: #f1f5f9; }
-    .role-card-count { font-size:0.85rem; color:#94a3b8; }
-    .role-card.eliminated {
-      background: linear-gradient(180deg, rgba(255,0,0,0.03), rgba(0,0,0,0.02));
-      border-color: rgba(220,38,38,0.18);
-      opacity: 0.85;
-    }
-    .player-name { 
-      font-weight: 600; 
-      color: #f1f5f9;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .player-role { 
-      background: #fbbf24; 
-      color: #92400e; 
-      padding: 0.25rem 0.75rem; 
-      border-radius: 6px; 
-      font-weight: bold; 
-      font-size: 0.9rem;
-      margin-left: auto;
-    }
-    .player-role.eliminated {
-      background: #dc2626;
-      color: white;
-    }
-    .roles-header { 
-      font-weight: bold; 
-      margin-top: 1rem; 
-      margin-bottom: 0.5rem; 
-      color: #f1f5f9;
-    }
-    .faction-section .roles-header {
-      font-size: 1rem;
-      padding: 0.5rem 0;
-      border-bottom: 1px dashed rgba(255,255,255,0.03);
-      margin-bottom: 0.75rem;
-    }
-    .no-assignments { 
-      color: #94a3b8; 
-      font-style: italic; 
-      text-align: center; 
-      padding: 1rem;
-    }
-
-    /* Player pill style used inside role cards */
-    .player-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.35rem 0.55rem;
-      background: rgba(255,255,255,0.02);
-      border: 1px solid rgba(255,255,255,0.03);
-      border-radius: 999px;
-      color: #f1f5f9;
-      font-weight: 600;
-      transition: transform 180ms cubic-bezier(.2,.9,.2,1), background 180ms ease, opacity 180ms ease;
-    }
-    .player-pill { opacity: 0; transform: translateY(6px); }
-    .player-pill.show { opacity: 1; transform: translateY(0); }
-    .player-pill:hover { transform: translateY(-2px); background: rgba(255,255,255,0.03); }
-    .player-pill .pill-actions { margin-left: 0.5rem; }
-    .player-pill.eliminated { opacity: 0.7; text-decoration: line-through; }
-
-  /* small accent dot for role headers */
-  .role-accent { width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:0.5rem; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
-    /* Faction badge used in role cards */
-    .faction-badge {
-      display: inline-block;
-      padding: 0.25rem 0.6rem;
-      border-radius: 8px;
-      font-size: 0.8rem;
-      font-weight: 700;
-      color: white;
-      margin-left: 0.5rem;
-      border: 1px solid rgba(255,255,255,0.03);
-    }
-    .faction-mafia { background: #dc2626; }
-    .faction-villagers { background: #059669; }
-    .faction-neutral { background: #6b7280; }
-    .faction-unknown { background: #374151; color: #f1f5f9; }
-    /* Role pool (buttons) */
-    .role-pool { margin-top: 1rem; display: grid; gap: 0.75rem; }
-    .role-pool-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; }
-    .role-pool-section { background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.02)); padding: 0.75rem; border-radius: 10px; border: 1px solid rgba(255,255,255,0.03); }
-    .role-pool-section h4 { margin: 0 0 0.5rem 0; font-size: 0.95rem; color: #f1f5f9; }
-    .role-pool-buttons { display:flex; flex-wrap:wrap; gap:0.5rem; }
-    .role-pool-btn {
-      padding: 0.45rem 0.6rem; border-radius: 8px; border: none; cursor: pointer; font-weight:700; font-size:0.9rem;
-      background: rgba(255,255,255,0.02); color: #f1f5f9; display:inline-flex; gap:0.5rem; align-items:center;
-      transition: transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
-    }
-    .role-pool-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,0.5); }
-    .role-pool-btn small { display:block; font-weight:600; font-size:0.75rem; color: rgba(255,255,255,0.85); }
-    .role-pool-btn .role-dot { width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:0.5rem; box-shadow:0 2px 8px rgba(0,0,0,0.35); }
-    .role-pool-btn.faction-mafia { background: linear-gradient(180deg,#7f1d1d,#581414); color: #ffeaea; }
-    .role-pool-btn.faction-villagers { background: linear-gradient(180deg,#047857,#065f46); color: #eafff4; }
-    .role-pool-btn.faction-neutral { background: linear-gradient(180deg,#374151,#1f2937); color: #f1f5f9; }
-    .role-pool-btn.faction-unknown { background: linear-gradient(180deg,#111827,#0b1220); color: #cbd5e1; }
-    
-    /* Player list styling */
-    #playerList {
-      list-style: none;
-      padding: 0;
-      margin: 1rem 0;
-    }
-    #playerList li {
-      padding: 0.5rem;
-      margin: 0.25rem 0;
-      background: #374151;
-      border-radius: 6px;
-      color: #f1f5f9;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    #playerList li.eliminated {
-      background: #4c1d1d;
-      opacity: 0.7;
-    }
-    
-    /* Kill button styling */
-    .kill-btn {
-      background: #dc2626;
-      color: white;
-      padding: 0.25rem 0.5rem;
-      font-size: 0.8rem;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-    .kill-btn:hover {
-      background: #b91c1c;
-    }
-    .kill-btn:disabled {
-      background: #475569;
-      cursor: not-allowed;
-      color: #94a3b8;
-    }
-    
-    /* Eliminated icon */
-    .eliminated-icon {
-      color: #dc2626;
-      font-weight: bold;
-      margin-left: 0.5rem;
-    }
-    
-    /* Join link styling */
-    code {
-      background: #374151;
-      color: #fbbf24;
-      padding: 0.25rem 0.5rem;
-      border-radius: 4px;
-      font-family: 'Courier New', monospace;
-    }
-    .btn-copy {
-      padding: 0.35rem 0.6rem;
-      font-size: 0.85rem;
-      border-radius: 6px;
-      margin-left: 0.5rem;
-    }
-    .copy-status {
-      display:inline-block;
-      margin-left:0.5rem;
-      color:#94a3b8;
-      font-size:0.85rem;
-      vertical-align: middle;
-    }
-    
-    /* Panel headers */
-    h3 {
-      margin-top: 0;
-      color: #f1f5f9;
-      font-size: 1.2rem;
-    }
-    
-    /* Password management styles */
-    .password-section {
-      background: #1e293b;
-      padding: 1.5rem;
-      margin: 1rem 0;
-      border-radius: 12px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
-      border: 1px solid #334155;
-    }
-    .password-input {
-      display: flex;
-      gap: 0.5rem;
-      margin-bottom: 1rem;
-      align-items: center;
-    }
-    .password-input input[type="password"] {
-      flex: 2;
-      padding: 0.5rem;
-      border: 1px solid #475569;
-      border-radius: 6px;
-      background: #374151;
-      color: #f1f5f9;
-    }
-    .password-input input[type="password"]:focus {
-      outline: none;
-      border-color: #2563eb;
-      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
-    }
-    .password-status {
-      font-size: 0.9rem;
-      color: #94a3b8;
-      margin-top: 0.5rem;
-    }
-    
-    /* Strikethrough for eliminated players */
-    .player-name.eliminated {
-      text-decoration: line-through;
-      opacity: 0.6;
-    }
-
-    .player-role-item .player-name.eliminated {
-      text-decoration: line-through;
-      opacity: 0.6;
-    }
-
-    #playerList li.eliminated .player-name {
-      text-decoration: line-through;
-      opacity: 0.6;
-    }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <h1>Mafia Host Dashboard <span class="badge" id="gameStatus">Setup</span></h1>
-    <div class="sub">Set up roles and wait for players to join.</div>
-    
-    <!-- Password Management Section -->
-    <div class="password-section">
-      <h3>Game Password</h3>
-      <div class="password-input">
-        <input type="password" id="gamePassword" placeholder="Enter password or leave empty..." />
-        <button class="btn btn-primary" onclick="setPassword()">Set Password</button>
-      </div>
-      <div class="password-status" id="passwordStatus">No password set - anyone can join</div>
-    </div>
-
-    <div id="statusPanel" class="status waiting">
-      <div id="statusText">Waiting for role setup...</div>
-    </div>
-
-    <div class="panel">
-      <h3>Role Setup</h3>
-      <div id="rolesContainer"></div>
-
-      <!-- Role Pool: segmented by faction -->
-      <div class="role-pool">
-        <div class="roles-header">📚 Role Pool</div>
-        <div class="role-pool-sections" id="rolePoolSections">
-          <!-- sections populated by JS -->
-        </div>
-      </div>
-
-      <!-- Role assignments (moved here so kill buttons appear next to roles) -->
-      <div id="playerRolesSection" style="display: none; margin-top: 1rem;">
-        <div class="roles-header">🎭 Player Role Assignments:</div>
-        <div id="playerRolesList" class="player-roles"></div>
-      </div>
-
-      <button class="btn" onclick="addRole()" id="addRoleBtn">Add Role</button>
-      <div class="total-count">Total Roles: <span id="totalRoles">0</span></div>
-    </div>
-
-    <div class="panel">
-      <div>Players Joined <span class="count" id="playerCount">0</span></div>
-      <ul id="playerList"></ul>
-      <div class="small time" id="time">Last updated: —</div>
-    </div>
-
-    <div class="panel">
-      <button class="btn btn-success" onclick="assignRoles()" id="assignBtn" disabled>Assign Roles</button>
-      <button class="btn" onclick="restartGame()" id="restartBtn">Restart Game</button>
-      <button class="btn btn-danger" onclick="resetGame()" id="resetBtn">Reset Game</button>
-      <button class="btn" id="toggleChatBtn" onclick="toggleHostChat()">Lobby Chat</button>
-    </div>
-
-    <p class="small">Share the join link: <code id="joinLink"></code>
-      <button id="copyJoinBtn" class="btn btn-secondary btn-copy" onclick="copyJoinLink()">Copy</button>
-      <span id="copyStatus" class="copy-status" aria-live="polite"></span>
-    </p>
+{% extends "_base.html" %}
+{% block title %}Host · {{ room_name }} - Mafia{% endblock %}
+{% block body %}
+<header class="topbar"><div class="topbar-inner">
+  <a class="icon-btn" href="{{ url_for('home') }}" aria-label="Home">←</a>
+  <div class="grow" style="min-width:0">
+    <div class="section-label" style="line-height:1">Hosting</div>
+    <div class="title">{{ room_name }}</div>
   </div>
+  <span class="pill lobby" id="phasePill">Lobby</span>
+  <span class="pill live tiny" id="connPill">Live</span>
+  <button class="btn sm primary" id="shareTop" type="button">Invite</button>
+</div></header>
 
-  <!-- Host Chat Panel (hidden by default) -->
-  <div id="hostChatPanel" class="panel" style="display:none; max-width:900px; margin: 0 auto;">
-    <h3>Lobby Chat <small class="small">(Host view)</small></h3>
-    <div id="hostChatMessages" style="height:260px; overflow:auto; background:#0b1220; padding:0.75rem; border-radius:8px; border:1px solid rgba(255,255,255,0.03);"></div>
-    <div style="display:flex; gap:0.5rem; margin-top:0.75rem;">
-      <input id="hostChatInput" placeholder="Type a message as Host..." style="flex:1; padding:0.6rem; border-radius:8px; border:1px solid #334155; background:#041027; color:#e2e8f0;" />
-      <button class="btn btn-success" onclick="sendHostChat()">Send</button>
-      <button class="btn" onclick="toggleHostChat()">Close</button>
-    </div>
+<main class="page wide stack-lg">
+  <div class="cols">
+    <div class="stack-lg" id="colMain"></div>
+    <div class="stack-lg" id="colSide"></div>
   </div>
-
-  <div class="footer">
-    Created by Scissors. Powered by Sunisha and Diet Coke
+  <div class="stack-lg" style="max-width:560px; width:100%; margin:0 auto">
+    <details class="disclosure" id="chatDetails">
+      <summary><span>Room chat</span><span class="pill hidden" id="chatBadge">new</span></summary>
+      <div class="body" id="chatMount"></div>
+    </details>
+    <details class="disclosure" id="settingsDetails">
+      <summary>Room settings</summary>
+      <div class="body stack-lg" id="settingsBody"></div>
+    </details>
+    <details class="disclosure">
+      <summary>Reset &amp; close</summary>
+      <div class="body stack">
+        <button class="btn block outline" id="restartBtn">Restart game <span class="faint small">(keep players &amp; roles)</span></button>
+        <button class="btn block danger" id="resetBtn">Remove all players &amp; roles</button>
+        <button class="btn block danger" id="closeBtn">Close room for everyone</button>
+      </div>
+    </details>
   </div>
+</main>
 
-  <script>
-    const playerListEl = document.getElementById('playerList');
-    const playerCountEl = document.getElementById('playerCount');
-    const timeEl = document.getElementById('time');
-    const joinLinkEl = document.getElementById('joinLink');
-    const rolesContainer = document.getElementById('rolesContainer');
-    const totalRolesEl = document.getElementById('totalRoles');
-    const assignBtn = document.getElementById('assignBtn');
-    const addRoleBtn = document.getElementById('addRoleBtn');
-    const resetBtn = document.getElementById('resetBtn');
-    const statusPanel = document.getElementById('statusPanel');
-    const statusText = document.getElementById('statusText');
-    const gameStatus = document.getElementById('gameStatus');
-    const playerRolesSection = document.getElementById('playerRolesSection');
-    const playerRolesList = document.getElementById('playerRolesList');
-    const gamePasswordEl = document.getElementById('gamePassword');
-    const passwordStatusEl = document.getElementById('passwordStatus');
-
-    const ROOM_NAME = '{{ room_name | e }}';
-    joinLinkEl.textContent = `${location.protocol}//${location.host}/room/${encodeURIComponent(ROOM_NAME)}`;
-
-    let roles = [];
-    let gameStarted = false;
-  // Snapshot of last assignments to avoid re-rendering/animating on every poll
-  let lastAssignmentsSnapshot = null;
-
-    function escapeHtml(str) {
-      const p = document.createElement('p');
-      p.innerText = str;
-      return p.innerHTML;
-    }
-
-    function setPassword() {
-      const password = gamePasswordEl.value;
-      
-      fetch(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/set-player-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `password=${encodeURIComponent(password)}`
-      })
-      .then(response => response.json())
-      .then(data => {
-        if (data.success) {
-          if (data.password_set) {
-            passwordStatusEl.textContent = 'Password set successfully';
-            passwordStatusEl.style.color = '#34d399';
-          } else {
-            passwordStatusEl.textContent = 'Password removed - anyone can join';
-            passwordStatusEl.style.color = '#94a3b8';
-          }
-        }
-      })
-      .catch(error => {
-        console.error('Error setting password:', error);
-        passwordStatusEl.textContent = 'Error setting password';
-        passwordStatusEl.style.color = '#f87171';
-      });
-    }
-
-    async function killPlayer(playerName) {
-      if (!confirm(`Are you sure you want to eliminate ${playerName}?`)) {
-        return;
-      }
-
-      try {
-        const resp = await fetch(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/kill-player`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: `player_name=${encodeURIComponent(playerName)}`
-        });
-        
-        const data = await resp.json();
-        
-        if (data.success) {
-          // Refresh to show updated player status
-          setTimeout(refresh, 100);
-        } else {
-          alert('Error eliminating player: ' + data.error);
-        }
-      } catch (e) {
-        console.error('Error eliminating player:', e);
-        alert('Error eliminating player: ' + e.message);
-      }
-    }
-
-    function addRole() {
-      const roleDiv = document.createElement('div');
-      roleDiv.className = 'role-input';
-      roleDiv.innerHTML = `
-        <input type="text" placeholder="Role name (e.g., Mafia, Villager)" class="role-name">
-        <select class="role-faction">
-          <option value="">(auto)</option>
-          <option value="Mafia">Mafia</option>
-          <option value="Villagers">Villagers</option>
-          <option value="Neutral">Neutral</option>
-        </select>
-        <input type="number" min="1" value="1" class="role-count">
-        <button class="btn remove-btn" onclick="removeRole(this)">Remove</button>
-      `;
-      rolesContainer.appendChild(roleDiv);
-      updateTotalRoles();
-    }
-
-    // Populate editable role inputs from a server-provided roles list
-    function populateRolesFromServer(serverRoles) {
-      // serverRoles is expected to be an array of {name, count, faction}
-      // Clear existing inputs
-      rolesContainer.innerHTML = '';
-      if (!serverRoles || !serverRoles.length) {
-        // No server-provided roles: leave the container empty. Host can press "Add Role" to add inputs.
-        return;
-      }
-
-      serverRoles.forEach(r => {
-        const roleDiv = document.createElement('div');
-        roleDiv.className = 'role-input';
-        const name = r.name || '';
-        const count = r.count || 1;
-        const faction = r.faction || '';
-        roleDiv.innerHTML = `
-          <input type="text" placeholder="Role name (e.g., Mafia, Villager)" class="role-name" value="${escapeHtml(name)}">
-          <select class="role-faction">
-            <option value="">(auto)</option>
-            <option value="Mafia">Mafia</option>
-            <option value="Villagers">Villagers</option>
-            <option value="Neutral">Neutral</option>
-          </select>
-          <input type="number" min="1" value="${count}" class="role-count">
-          <button class="btn remove-btn" onclick="removeRole(this)">Remove</button>
-        `;
-        rolesContainer.appendChild(roleDiv);
-        // set faction select after insertion (to avoid HTML escaping issues)
-        const sel = roleDiv.querySelector('.role-faction');
-        if (sel) sel.value = faction || '';
-      });
-
-      updateTotalRoles();
-    }
-
-    function removeRole(btn) {
-      btn.parentElement.remove();
-      updateTotalRoles();
-    }
-
-    function updateTotalRoles() {
-      const roleCounts = document.querySelectorAll('.role-count');
-      let total = 0;
-      roleCounts.forEach(input => {
-        total += parseInt(input.value) || 0;
-      });
-      totalRolesEl.textContent = total;
-      return total;
-    }
-
-    function collectRoles() {
-      const roleInputs = document.querySelectorAll('.role-input');
-      const collectedRoles = [];
-      
-      roleInputs.forEach(roleDiv => {
-        const nameInput = roleDiv.querySelector('.role-name');
-        const factionSelect = roleDiv.querySelector('.role-faction');
-        const countInput = roleDiv.querySelector('.role-count');
-        const name = nameInput.value.trim();
-        const count = parseInt(countInput.value) || 0;
-        const faction = factionSelect ? factionSelect.value : '';
-        
-        if (name && count > 0) {
-          collectedRoles.push({ name, count, faction });
-        }
-      });
-      
-      return collectedRoles;
-    }
-
-    // fetch factions map from server for auto-detect
-    let _factionsMap = {};
-    async function loadFactionsMap(){
-      try{
-        const resp = await fetch('/api/factions');
-        const data = await resp.json();
-        if (data.factions) _factionsMap = data.factions;
-      }catch(e){ }
-    }
-
-    // auto-detect faction when typing role names
-    document.addEventListener('input', (e) => {
-      if (!e.target.matches('.role-name')) return;
-      const input = e.target;
-      const val = input.value.trim().toLowerCase();
-      const roleDiv = input.closest('.role-input');
-      const sel = roleDiv && roleDiv.querySelector('.role-faction');
-      if (!sel) return;
-      if (!val){ sel.value = ''; return; }
-      // exact match first
-      if (_factionsMap[val]) { sel.value = _factionsMap[val]; return; }
-      // partial match
-      for(const k in _factionsMap){ if (val.includes(k)){ sel.value = _factionsMap[k]; return; } }
-      // no match: leave as auto
-      sel.value = '';
-    });
-
-    // load factions map on start
-    loadFactionsMap();
-
-    // Display assignments grouped by faction, then by role
-    function displayPlayerRoles(assignments, eliminatedPlayers = []) {
-      if (!assignments || Object.keys(assignments).length === 0) {
-        playerRolesSection.style.display = 'none';
-        return;
-      }
-
-      // Build role -> players mapping
-      const roleMap = {};
-      Object.keys(assignments).forEach(player => {
-        const role = assignments[player] || 'Unassigned';
-        if (!roleMap[role]) roleMap[role] = [];
-        roleMap[role].push(player);
-      });
-
-      playerRolesSection.style.display = 'block';
-      playerRolesList.innerHTML = '';
-
-      // helper: deterministic color per role name (returns hsl string)
-      function roleColor(role) {
-        let h = 0;
-        for (let i = 0; i < role.length; i++) {
-          h = (h * 31 + role.charCodeAt(i)) % 360;
-        }
-        return `hsl(${h} 75% 55% / 1)`;
-      }
-
-      // Build a quick lookup from role name -> faction using server-provided roles when available
-      const roleToFaction = {};
-      try {
-        const rr = window.__roomRoles || [];
-        for (const r of rr) {
-          if (r && r.name) roleToFaction[r.name] = r.faction || '';
-        }
-      } catch (e) { /* ignore */ }
-
-      // Group roles under their factions
-      const factionMap = {};
-      Object.keys(roleMap).forEach(roleName => {
-        const faction = roleToFaction[roleName] || '';
-        if (!factionMap[faction]) factionMap[faction] = {};
-        factionMap[faction][roleName] = roleMap[roleName];
-      });
-
-      // Render faction sections in a preferred order
-      const preferredOrder = ['Mafia', 'Villagers', 'Neutral', ''];
-      const factionsOrdered = [];
-      for (const pf of preferredOrder) if (pf in factionMap) factionsOrdered.push(pf);
-      Object.keys(factionMap).sort().forEach(f => { if (!factionsOrdered.includes(f)) factionsOrdered.push(f); });
-
-      const sectionCards = [];
-
-      for (const factionName of factionsOrdered) {
-        const rolesForFaction = factionMap[factionName] || {};
-
-        const section = document.createElement('div');
-        section.className = 'faction-section panel';
-
-        const sectHeader = document.createElement('div');
-        sectHeader.className = 'roles-header';
-        const displayFaction = factionName || 'Unspecified';
-        const countPlayers = Object.values(rolesForFaction).reduce((acc, arr) => acc + (arr ? arr.length : 0), 0);
-        sectHeader.textContent = displayFaction + ' (' + countPlayers + ')';
-        section.appendChild(sectHeader);
-
-        const rolesWrap = document.createElement('div');
-        rolesWrap.style.display = 'grid';
-        rolesWrap.style.gridTemplateColumns = 'repeat(auto-fit, minmax(220px, 1fr))';
-        rolesWrap.style.gap = '0.75rem';
-
-        Object.keys(rolesForFaction).sort().forEach(roleName => {
-          const card = document.createElement('div');
-          card.className = 'role-card';
-
-          const header = document.createElement('div');
-          header.className = 'role-card-header';
-          const accent = document.createElement('span');
-          accent.className = 'role-accent';
-          accent.style.background = roleColor(roleName);
-          header.appendChild(accent);
-
-          const title = document.createElement('div');
-          title.className = 'role-card-title';
-          title.textContent = roleName;
-          header.appendChild(title);
-
-          const count = document.createElement('div');
-          count.className = 'role-card-count';
-          count.textContent = `(${roleMap[roleName].length})`;
-          header.appendChild(count);
-
-          const rf = roleToFaction[roleName] || '';
-          if (rf) {
-            const fb = document.createElement('span');
-            const cls = 'faction-' + rf.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'unknown';
-            fb.className = 'faction-badge ' + (cls || 'faction-unknown');
-            fb.textContent = rf;
-            header.appendChild(fb);
-          }
-
-          card.appendChild(header);
-
-          const playersWrap = document.createElement('div');
-          playersWrap.style.display = 'flex';
-          playersWrap.style.flexWrap = 'wrap';
-          playersWrap.style.gap = '0.5rem';
-
-          rolesForFaction[roleName].sort().forEach(playerName => {
-            const isEliminated = eliminatedPlayers.includes(playerName);
-            const pill = document.createElement('div');
-            pill.className = 'player-pill' + (isEliminated ? ' eliminated' : '');
-
-            const nameSpan = document.createElement('span');
-            nameSpan.textContent = playerName;
-            // keep role-assignment pill names white/default in the host UI
-            pill.appendChild(nameSpan);
-
-            if (isEliminated) {
-              const skull = document.createElement('span');
-              skull.className = 'eliminated-icon';
-              skull.textContent = '💀';
-              pill.appendChild(skull);
-            }
-
-            const actions = document.createElement('span');
-            actions.className = 'pill-actions';
-            const btn = document.createElement('button');
-            btn.className = 'kill-btn';
-            btn.textContent = isEliminated ? 'Eliminated' : 'Kill';
-            if (isEliminated) btn.disabled = true;
-            btn.onclick = () => killPlayer(playerName);
-            actions.appendChild(btn);
-
-            pill.appendChild(actions);
-            playersWrap.appendChild(pill);
-          });
-
-          card.appendChild(playersWrap);
-          rolesWrap.appendChild(card);
-          sectionCards.push(card);
-        });
-
-        section.appendChild(rolesWrap);
-        playerRolesList.appendChild(section);
-      }
-
-      requestAnimationFrame(() => {
-        sectionCards.forEach(card => {
-          card.classList.add('show');
-          card.querySelectorAll('.player-pill').forEach((p, i) => {
-            setTimeout(() => p.classList.add('show'), i * 30);
-          });
-        });
-      });
-    }
-
-    async function syncRoles() {
-      const currentRoles = collectRoles();
-      
-      try {
-        // Don't reset if game already started
-        const statusResp = await fetch(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/players`);
-        const statusData = await statusResp.json();
-        if (statusData.game_started) {
-          return;
-        }
-        
-        // Clear server roles only (not players!)
-        await fetch(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/reset-roles`, { method: 'POST' });
-        
-        // Add each role
-        for (const role of currentRoles) {
-          const resp = await fetch(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/roles`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: `role_name=${encodeURIComponent(role.name)}&role_count=${role.count}&role_faction=${encodeURIComponent(role.faction || '')}`
-          });
-          if (!resp.ok) {
-            console.error('Failed to add role:', role);
-          }
-        }
-      } catch (e) {
-        console.error('Error syncing roles:', e);
-        throw e;
-      }
-    }
-
-    async function assignRoles() {
-      // First sync roles to server
-      await syncRoles();
-      
-      // Small delay to ensure sync completes
-      await new Promise(resolve => setTimeout(resolve, 100));
-      
-      try {
-        const resp = await fetch(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/assign`, { method: 'POST' });
-        const data = await resp.json();
-        
-        if (data.success) {
-          gameStarted = true;
-          addRoleBtn.disabled = true;
-          assignBtn.disabled = true;
-          document.querySelectorAll('.role-name, .role-count, .remove-btn').forEach(el => el.disabled = true);
-          gameStatus.textContent = 'Started';
-          statusText.textContent = 'Game started! Roles have been assigned.';
-          statusPanel.className = 'status ready';
-          
-          // Refresh to show the role assignments
-          setTimeout(refresh, 500);
-        } else {
-          alert('Error: ' + data.error);
-          console.error('Assignment error:', data);
-        }
-      } catch (e) {
-        console.error('Error assigning roles:', e);
-        alert('Error assigning roles: ' + e.message);
-      }
-    }
-
-    async function resetGame() {
-      if (confirm('Are you sure you want to reset the game? This will clear all players and roles.')) {
-        try {
-          await fetch(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/reset`, { method: 'POST' });
-          location.reload();
-        } catch (e) {
-          alert('Error resetting game');
-        }
-      }
-    }
-
-    async function restartGame() {
-      if (!confirm('Restart the game? This will clear current assignments and eliminated players but keep players and roles.')) return;
-      try {
-        const resp = await fetch(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/restart`, { method: 'POST' });
-        const data = await resp.json();
-        if (data.success) {
-          // Clear UI assignment snapshot and refresh to show lobby state
-          lastAssignmentsSnapshot = null;
-          // Refresh to get the current server roles and player list
-          await refresh();
-          // After refresh, if server provided roles, populate editable inputs so host can tweak them
-          try {
-            const r = await fetch(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/players`, { cache: 'no-store' });
-            const d = await r.json();
-            if (d.roles && Array.isArray(d.roles) && d.roles.length) {
-              populateRolesFromServer(d.roles);
-            }
-          } catch (e) {
-            console.warn('Could not fetch server roles to populate inputs after restart', e);
-          }
-
-          alert('Game restarted — roles preserved and pre-filled for editing. Players remain in lobby.');
-        } else {
-          alert('Error restarting game: ' + (data.error || 'unknown'));
-        }
-      } catch (e) {
-        console.error('Error restarting game', e);
-        alert('Error restarting game');
-      }
-    }
-
-    async function refresh() {
-      try {
-        const resp = await fetch(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/players`, { cache: 'no-store' });
-        const data = await resp.json();
-        // store server-side roles info (if provided elsewhere)
-        if (data.roles) window.__roomRoles = data.roles;
-        
-        playerCountEl.textContent = data.count;
-        // expose per-player chat colors for use elsewhere in the host UI
-        window.__chatColors = data.chat_colors || {};
-        
-        playerListEl.innerHTML = '';
-        for (const playerName of data.players) {
-          const isEliminated = data.eliminated_players && data.eliminated_players.includes(playerName);
-          const li = document.createElement('li');
-          li.className = isEliminated ? 'eliminated' : '';
-          
-          const playerNameSpan = document.createElement('span');
-          playerNameSpan.className = isEliminated ? 'player-name eliminated' : 'player-name';
-          // keep player list names white/default in the host UI (colors are only shown in lobby chat)
-          playerNameSpan.innerHTML = escapeHtml(playerName) + (isEliminated ? ' <span class="eliminated-icon">💀</span>' : '');
-          
-          li.appendChild(playerNameSpan);
-
-          // Add Kick button (host-only action)
-          const kickActions = document.createElement('span');
-          kickActions.style.display = 'inline-flex';
-          kickActions.style.alignItems = 'center';
-          kickActions.style.gap = '0.5rem';
-
-          const kickBtn = document.createElement('button');
-          kickBtn.className = 'kill-btn';
-          kickBtn.textContent = 'Kick';
-          kickBtn.onclick = () => kickPlayerFromHost(playerName);
-          kickActions.appendChild(kickBtn);
-
-          li.appendChild(kickActions);
-          playerListEl.appendChild(li);
-        }
-        
-        // If server provides saved roles and the local inputs are still default/empty, prefill them
-        try {
-          const localRoleNames = Array.from(document.querySelectorAll('.role-name')).map(i => i.value.trim()).filter(Boolean);
-          if (data.roles && Array.isArray(data.roles) && data.roles.length && (!localRoleNames.length || (localRoleNames.length === 1 && localRoleNames[0] === ''))) {
-            populateRolesFromServer(data.roles);
-          }
-        } catch (e) { /* ignore */ }
-
-        // Display role assignments if game has started
-        if (data.game_started && data.assignments) {
-          const snapshot = JSON.stringify({ assignments: data.assignments, eliminated: data.eliminated_players || [] });
-          if (snapshot !== lastAssignmentsSnapshot) {
-            // only re-render when assignments or eliminated players changed
-            lastAssignmentsSnapshot = snapshot;
-            displayPlayerRoles(data.assignments, data.eliminated_players || []);
-          }
-        } else {
-          lastAssignmentsSnapshot = null;
-          playerRolesSection.style.display = 'none';
-        }
-        
-        // Get frontend total roles
-        const frontendTotalRoles = updateTotalRoles();
-        
-        // Check if we can start based on frontend roles (not server roles)
-        const canStart = data.count > 0 && frontendTotalRoles > 0 && data.count === frontendTotalRoles && !data.game_started;
-        assignBtn.disabled = !canStart;
-        
-        if (data.game_started) {
-          gameStarted = true;
-          addRoleBtn.disabled = true;
-          assignBtn.disabled = true;
-          document.querySelectorAll('.role-name, .role-count, .remove-btn').forEach(el => el.disabled = true);
-          gameStatus.textContent = 'Started';
-          statusText.textContent = 'Game started! Roles have been assigned.';
-          statusPanel.className = 'status ready';
-        } else if (canStart) {
-          statusText.textContent = `Ready to start! ${data.count} players joined, ${frontendTotalRoles} roles configured.`;
-          statusPanel.className = 'status ready';
-        } else {
-          statusText.textContent = `Waiting... ${data.count}/${frontendTotalRoles} players joined.`;
-          statusPanel.className = 'status waiting';
-        }
-
-        // Ensure host can add roles again when the game is not started (e.g., after a restart)
-        try {
-          addRoleBtn.disabled = !!data.game_started;
-        } catch (e) { /* ignore if button not present */ }
-        
-        // Update password status
-        if (data.password_set) {
-          passwordStatusEl.textContent = 'Password is set';
-          passwordStatusEl.style.color = '#34d399';
-        } else {
-          passwordStatusEl.textContent = 'No password set - anyone can join';
-          passwordStatusEl.style.color = '#94a3b8';
-        }
-        
-        const now = new Date();
-        timeEl.textContent = 'Last updated: ' + now.toLocaleTimeString();
-      } catch (e) {
-        timeEl.textContent = 'Last updated: (error contacting server)';
-      }
-    }
-
-    // Host action: kick a player from the lobby (must be host-authenticated via cookie)
-    async function kickPlayerFromHost(playerName) {
-      if (!confirm(`Kick ${playerName} from the lobby? They will need to rejoin.`)) return;
-      try {
-        const resp = await fetch(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/kick-player`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: `player_name=${encodeURIComponent(playerName)}`
-        });
-        const data = await resp.json();
-        if (data.success) {
-          // refresh to update UI
-          setTimeout(refresh, 150);
-        } else {
-          alert('Kick failed: ' + (data.error || 'unknown'));
-        }
-      } catch (e) {
-        console.error('Kick error', e);
-        alert('Error kicking player: ' + e.message);
-      }
-    }
-
-    // Add event listeners for role count changes
-    document.addEventListener('input', (e) => {
-      if (e.target.classList.contains('role-count') || e.target.classList.contains('role-name')) {
-        updateTotalRoles();
-        // Trigger a refresh to update button state
-        setTimeout(refresh, 100);
-      }
-    });
-
-  // No initial role added automatically. Host may click "Add Role" to create inputs.
-
-    // --- Role pool logic ---
-    // Fetch role descriptions and render pool segmented by faction
-    async function loadRolePool() {
-      try {
-        const resp = await fetch('/role_descriptions.json', { cache: 'no-store' });
-        const roles = await resp.json();
-
-        // Try to get faction mapping from previously loaded map or fallback to /api/factions
-        let factionsMap = _factionsMap || {};
-        if (!factionsMap || Object.keys(factionsMap).length === 0) {
-          try {
-            const r = await fetch('/api/factions');
-            const d = await r.json();
-            if (d.factions) factionsMap = d.factions;
-          } catch (e) { /* ignore */ }
-        }
-
-        // Build an inverted map: factionName -> [roleNames]
-        const byFaction = {};
-        for (const [roleName, desc] of Object.entries(roles)) {
-          const key = (factionsMap[roleName.toLowerCase()] || '') || '';
-          if (!byFaction[key]) byFaction[key] = [];
-          byFaction[key].push({ name: roleName, desc });
-        }
-
-        // Preferred order
-        const preferredOrder = ['Mafia', 'Villagers', 'Neutral', ''];
-        const sectionsEl = document.getElementById('rolePoolSections');
-        sectionsEl.innerHTML = '';
-
-        const allFactions = new Set([...Object.keys(byFaction)]);
-        const ordered = [];
-        for (const pf of preferredOrder) if (allFactions.has(pf)) { ordered.push(pf); allFactions.delete(pf); }
-        for (const f of Array.from(allFactions).sort()) ordered.push(f);
-
-        for (const faction of ordered) {
-          const sect = document.createElement('div');
-          sect.className = 'role-pool-section';
-          const h4 = document.createElement('h4');
-          h4.textContent = faction || 'Unspecified';
-          sect.appendChild(h4);
-
-          const wrap = document.createElement('div');
-          wrap.className = 'role-pool-buttons';
-
-          (byFaction[faction] || []).sort((a,b)=>a.name.localeCompare(b.name)).forEach(r => {
-            const btn = document.createElement('button');
-            btn.className = 'role-pool-btn';
-            const cls = 'faction-' + ((faction||'unknown').toLowerCase().replace(/[^a-z0-9]+/g, ''));
-            btn.classList.add(cls);
-            btn.title = r.desc || '';
-            btn.innerHTML = `<span class="role-dot" style="background:${dotColorForRole(r.name)}"></span><span>${escapeHtml(r.name)}</span>`;
-            btn.onclick = () => onRolePoolClick(r.name, faction);
-            wrap.appendChild(btn);
-          });
-
-          sect.appendChild(wrap);
-          sectionsEl.appendChild(sect);
-        }
-      } catch (e) {
-        console.error('Failed to load role pool', e);
-      }
-    }
-
-    // Generate a small deterministic color for the role dot
-    function dotColorForRole(role) {
-      let h = 0;
-      for (let i = 0; i < role.length; i++) h = (h * 31 + role.charCodeAt(i)) % 360;
-      return `hsl(${h} 70% 55% / 1)`;
-    }
-
-    // When host clicks a role in the pool: add it to inputs or increment existing count
-    function onRolePoolClick(roleName, factionName) {
-      // find existing role input with same name (case-insensitive)
-      const inputs = Array.from(document.querySelectorAll('.role-input'));
-      for (const div of inputs) {
-        const nameInput = div.querySelector('.role-name');
-        const countInput = div.querySelector('.role-count');
-        const factionSelect = div.querySelector('.role-faction');
-        if (!nameInput) continue;
-        if (nameInput.value.trim().toLowerCase() === roleName.toLowerCase()) {
-          // increment count
-          countInput.value = (parseInt(countInput.value) || 0) + 1;
-          updateTotalRoles();
-          setTimeout(refresh, 50);
-          return;
-        }
-      }
-
-      // otherwise add new role input prefilled
-      const roleDiv = document.createElement('div');
-      roleDiv.className = 'role-input';
-      roleDiv.innerHTML = `
-        <input type="text" placeholder="Role name (e.g., Mafia, Villager)" class="role-name" value="${escapeHtml(roleName)}">
-        <select class="role-faction">
-          <option value="">(auto)</option>
-          <option value="Mafia">Mafia</option>
-          <option value="Villagers">Villagers</option>
-          <option value="Neutral">Neutral</option>
-        </select>
-        <input type="number" min="1" value="1" class="role-count">
-        <button class="btn remove-btn" onclick="removeRole(this)">Remove</button>
-      `;
-      rolesContainer.appendChild(roleDiv);
-      // set faction select
-      const sel = roleDiv.querySelector('.role-faction');
-      if (sel) sel.value = factionName || '';
-      updateTotalRoles();
-      setTimeout(refresh, 50);
-    }
-
-    // Load role pool now
-    loadRolePool();
-
-    // Poll every second
-    refresh();
-    setInterval(refresh, 1000);
-    
-    // --- Host chat logic ---
-    let hostChatOpen = false;
-    let hostChatEventSource = null;
-    const hostChatMessagesEl = () => document.getElementById('hostChatMessages');
-
-    function toggleHostChat() {
-      hostChatOpen = !hostChatOpen;
-      const panel = document.getElementById('hostChatPanel');
-      const btn = document.getElementById('toggleChatBtn');
-      if (hostChatOpen) {
-        panel.style.display = 'block';
-        btn.textContent = 'Close Chat';
-        startHostChatStream();
-      } else {
-        panel.style.display = 'none';
-        btn.textContent = 'Lobby Chat';
-        stopHostChatStream();
-      }
-    }
-
-    function startHostChatStream() {
-      if (hostChatEventSource) return;
-      try {
-        hostChatEventSource = new EventSource(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/chat/stream`);
-        hostChatEventSource.onmessage = (e) => {
-          try {
-            const payload = JSON.parse(e.data);
-            if (payload.messages) payload.messages.forEach(m => renderHostChatMessage(m));
-            if (payload.message) renderHostChatMessage(payload.message);
-          } catch (err) { console.warn('Host chat parse error', err); }
-        };
-        hostChatEventSource.onerror = (err) => {
-          console.warn('Host chat SSE error', err);
-          // Attempt to reconnect
-          stopHostChatStream();
-          setTimeout(() => startHostChatStream(), 1200);
-        };
-      } catch (e) {
-        console.warn('Host chat start failed', e);
-      }
-    }
-
-    function stopHostChatStream() {
-      if (hostChatEventSource) {
-        hostChatEventSource.close();
-        hostChatEventSource = null;
-      }
-    }
-
-    function renderHostChatMessage(m) {
-      if (!m || !m.sender) return;
-      const el = document.createElement('div');
-      el.style.padding = '0.35rem 0.5rem';
-      el.style.borderBottom = '1px dashed rgba(255,255,255,0.02)';
-      // Use the server-provided per-sender color when available so host view matches player colors
-      const senderColor = m.color || '#f1f5f9';
-      el.innerHTML = `<strong style="color:${senderColor}">${escapeHtml(m.sender)}</strong>: ${escapeHtml(m.text)}`;
-      hostChatMessagesEl().appendChild(el);
-      hostChatMessagesEl().scrollTop = hostChatMessagesEl().scrollHeight;
-    }
-
-    async function sendHostChat() {
-      const input = document.getElementById('hostChatInput');
-      const text = input.value.trim();
-      if (!text) return;
-      try {
-        const resp = await fetch(`/api/rooms/${encodeURIComponent(ROOM_NAME)}/chat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: `message=${encodeURIComponent(text)}`
-        });
-        const d = await resp.json();
-        if (d.success) {
-          input.value = '';
-        } else {
-          alert('Chat send failed: ' + (d.error || 'unknown'));
-        }
-      } catch (e) {
-        console.error('Send host chat error', e);
-        alert('Error sending chat');
-      }
-    }
-
-    // Allow pressing Enter in the host chat input to send the message.
-    // This mirrors typical chat UX and does not interfere with other handlers.
-    try {
-      const _hostChatInput = document.getElementById('hostChatInput');
-      if (_hostChatInput) {
-        _hostChatInput.addEventListener('keydown', (e) => {
-          // Only trigger on Enter without modifier keys
-          if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-            e.preventDefault();
-            // call the existing sendHostChat (async) and ignore its promise here
-            try { sendHostChat(); } catch (err) { console.warn('sendHostChat failed on Enter', err); }
-          }
-        });
-      }
-    } catch (e) { /* ignore DOM hookup errors */ }
-  </script>
-  <script>
-    async function copyJoinLink() {
-      const txt = joinLinkEl.textContent || '';
-      const statusEl = document.getElementById('copyStatus');
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(txt);
-        } else {
-          // fallback
-          const ta = document.createElement('textarea');
-          ta.value = txt;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          ta.remove();
-        }
-        statusEl.textContent = 'Copied!';
-        setTimeout(() => { statusEl.textContent = ''; }, 2000);
-      } catch (e) {
-        console.error('Copy failed', e);
-        statusEl.textContent = 'Copy failed';
-        setTimeout(() => { statusEl.textContent = ''; }, 2000);
-      }
-    }
-  </script>
-</body>
 <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function() {
-      navigator.serviceWorker.register('/static/sw.js').catch(function(err){ console.warn('SW registration failed:', err); });
+(function () {
+  const M = window.Mafia, h = M.h;
+  const ROOM = {{ room_name | tojson }};
+  const HOST_TOKEN = {{ host_token | tojson }};
+  const JOIN_URL = `${location.origin}/room/${encodeURIComponent(ROOM)}`;
+  M.session.saveHost(ROOM, HOST_TOKEN);
+
+  let S = null;
+  let roles = null;          // local editable copy of the role list
+  let rolesDirty = false, syncTimer = null, syncing = null;
+  let pool = [];             // [{name, faction, desc}]
+  let showRoles = true;
+  let fetching = null, again = false;
+  let chat = null;
+
+  const api = (rest, opts) => M.api(M.roomApi(ROOM, rest), opts);
+
+  // ---------- data ----------
+  async function load() {
+    if (fetching) { again = true; return fetching; }
+    fetching = (async () => {
+      try {
+        const d = await api('state');
+        live.observeBuzz(d.buzz);
+        if (!d.is_host) { location.href = '/host_login'; return; }
+        S = d;
+        if (!rolesDirty && !syncing) roles = (d.host.roles || []).map(r => ({ name: r.name, count: r.count, faction: r.faction || '' }));
+        render();
+      } catch (e) {
+        if (e.status === 404) return closed();
+        setConn(false);
+      } finally {
+        fetching = null;
+        if (again) { again = false; load(); }
+      }
+    })();
+    return fetching;
+  }
+
+  function closed() {
+    M.session.clearHost(); live && live.stop();
+    document.querySelector('main').innerHTML = `<div class="status-card over"><div class="headline">This room is closed</div>
+      <div class="detail">It was closed or expired after a few hours without activity.</div></div>
+      <a class="btn primary lg block" href="/create_room">Create a new room</a><a class="btn ghost block" href="/">Home</a>`;
+  }
+  function setConn(ok) {
+    const p = document.getElementById('connPill');
+    p.className = 'pill tiny ' + (ok ? 'live' : 'offline'); p.textContent = ok ? 'Live' : 'Reconnecting';
+  }
+
+  // ---------- helpers ----------
+  const totalRoles = () => (roles || []).reduce((a, r) => a + (parseInt(r.count) || 0), 0);
+  const alive = () => S.players.filter(p => p.alive).map(p => p.name);
+  const roleOf = n => ((S.assignments || []).find(a => a.name === n) || {});
+  const factionFor = name => { const p = pool.find(x => x.name.toLowerCase() === String(name).toLowerCase()); return p ? p.faction : ''; };
+
+  // ---------- render ----------
+  // Don't rebuild the page under the host's fingers while they type
+  let deferred = false;
+  function typing() {
+    const a = document.activeElement;
+    return a && (a.tagName === 'INPUT' || a.tagName === 'SELECT') && (a.closest('#colMain') || a.closest('#colSide'));
+  }
+  document.addEventListener('focusout', () => setTimeout(() => { if (deferred && !typing()) { deferred = false; render(); } }, 0));
+  let customOpen = false;
+  document.addEventListener('toggle', e => { if (e.target.id === 'customRole') customOpen = e.target.open; }, true);
+
+  function render() {
+    if (typing()) { deferred = true; return; }
+    const pill = document.getElementById('phasePill');
+    let pc = 'lobby', pt = 'Lobby';
+    if (S.game_over) { pc = 'bad'; pt = 'Game over'; }
+    else if (S.game_started && !S.interactive) { pc = 'good'; pt = 'In game'; }
+    else if (S.game_started && S.phase === 'night') { pc = 'night'; pt = `Night ${S.night_no}`; }
+    else if (S.game_started && S.phase === 'day') { pc = 'day'; pt = `Day ${S.night_no}`; }
+    else if (S.game_started) { pc = 'warn'; pt = 'Dealt'; }
+    pill.className = 'pill ' + pc; pill.textContent = pt;
+    document.body.className = S.game_started && S.interactive && !S.game_over ? (S.phase === 'night' ? 'phase-night' : S.phase === 'day' ? 'phase-day' : '') : '';
+    document.getElementById('shareTop').classList.toggle('hidden', !S.game_started);
+
+    if (!S.game_started) renderLobby(); else renderGame();
+    renderSettings();
+    if (!chat) chat = M.chat(document.getElementById('chatMount'), {
+      room: ROOM, me: 'Moderator', roleOf: n => roleOf(n).role || null,
+      onMessage: () => { if (!document.getElementById('chatDetails').open) document.getElementById('chatBadge').classList.remove('hidden'); },
+    });
+    M.keepAwake(S.game_started && !S.game_over);
+  }
+
+  // ----- lobby: invite, players, roles, deal -----
+  function inviteCard() {
+    return `<div class="card stack">
+      <div class="card-head" style="margin:0"><h2>Invite players</h2><span class="sub">${S.players.length} joined</span></div>
+      <div class="kbd" id="joinUrl">${h(JOIN_URL)}</div>
+      <div class="row"><button class="btn primary grow" data-share>Share link</button><button class="btn outline" data-copy>Copy</button></div>
+      <div class="faint small">Room name: <b>${h(ROOM)}</b>${S.password_required ? ' · password required' : ''}</div>
+    </div>`;
+  }
+
+  function playersCard(lobby) {
+    const rows = S.players.map(p => {
+      const a = roleOf(p.name);
+      const fc = M.factionClass(a.faction);
+      return `<div class="list-item ${p.alive ? '' : 'dead'}">
+        ${M.avatar(p.name)}
+        <span class="grow" style="min-width:0;display:flex;gap:6px;align-items:center"><span class="name">${h(p.name)}</span>${p.alive ? '' : '<span>💀</span>'}</span>
+        ${!lobby && a.role ? `<span class="pill fbg-${fc || 'neutral'}" ${showRoles ? '' : 'style="filter:blur(6px)"'}>${h(a.role)}</span>` : ''}
+        <button class="icon-btn" data-menu="${h(p.name)}" aria-label="Options for ${h(p.name)}">⋯</button>
+      </div>`;
+    }).join('');
+    const aliveN = S.players.filter(p => p.alive).length;
+    return `<div class="card">
+      <div class="card-head"><h2>${lobby ? 'Players' : 'Players & roles'}</h2>
+        <div class="row">${lobby ? `<span class="sub">${S.players.length}</span>` : `<span class="sub">${aliveN} alive</span><button class="btn sm ghost" data-toggle-roles>${showRoles ? 'Hide roles' : 'Show roles'}</button>`}</div></div>
+      ${rows ? `<div class="list">${rows}</div>` : `<div class="empty">No one yet. Share the link - players show up here the moment they join.</div>`}
+    </div>`;
+  }
+
+  function rolesCard() {
+    const total = totalRoles(), n = S.players.length;
+    const diff = n - total;
+    const meterCls = n > 0 && diff === 0 ? 'ok' : (diff < 0 ? 'over' : '');
+    const pct = n ? Math.min(100, (total / n) * 100) : (total ? 100 : 0);
+    let msg;
+    if (!n) msg = 'Waiting for players to join';
+    else if (diff > 0) msg = `Add ${diff} more role${diff === 1 ? '' : 's'}`;
+    else if (diff < 0) msg = `${-diff} role${diff === -1 ? '' : 's'} too many`;
+    else msg = 'Roles match players - ready to deal';
+    const list = (roles || []).map((r, i) => {
+      const fc = M.factionClass(r.faction || factionFor(r.name));
+      return `<div class="role-row">
+        <span class="rname">${h(r.name)}</span>
+        ${fc ? `<span class="pill fbg-${fc} tiny">${h(r.faction || factionFor(r.name))}</span>` : ''}
+        <span class="stepper"><button data-dec="${i}" aria-label="Fewer">−</button><span class="n">${r.count}</span><button data-inc="${i}" aria-label="More">+</button></span>
+      </div>`;
+    }).join('');
+    const inUse = new Set((roles || []).map(r => r.name.toLowerCase()));
+    const order = ['mafia', 'villagers', 'neutral', ''];
+    const poolBtns = pool.slice().sort((a, b) => order.indexOf(M.factionClass(a.faction)) - order.indexOf(M.factionClass(b.faction)) || a.name.localeCompare(b.name))
+      .map(p => `<button class="fbg-${M.factionClass(p.faction) || 'neutral'}" data-add="${h(p.name)}" title="${h(p.desc)}">${inUse.has(p.name.toLowerCase()) ? '+1 ' : '+ '}${h(p.name)}</button>`).join('');
+    return `<div class="card stack">
+      <div class="card-head" style="margin:0"><h2>Roles</h2><span class="sub"><b>${total}</b> roles · <b>${n}</b> players</span></div>
+      <div class="meter ${meterCls}"><div style="width:${pct}%"></div></div>
+      <div class="small ${meterCls === 'ok' ? '' : 'muted'}" style="${meterCls === 'ok' ? 'color:#86efac' : ''}">${msg}</div>
+      ${list ? `<div class="list">${list}</div>` : '<div class="empty">Tap roles below to add them.</div>'}
+      <div class="section-label mt-8">Tap to add</div>
+      <div class="pool">${poolBtns}</div>
+      <details class="mt-8" id="customRole" ${customOpen ? 'open' : ''}><summary class="muted small" style="cursor:pointer">Add a custom role</summary>
+        <form class="stack mt-8" data-custom autocomplete="off">
+          <input class="input" name="name" maxlength="40" placeholder="Role name" required />
+          <div class="input-row">
+            <select class="input" name="faction"><option value="">Team…</option><option>Mafia</option><option>Villagers</option><option>Neutral</option></select>
+            <button class="btn outline" type="submit">Add</button>
+          </div>
+        </form>
+      </details>
+    </div>`;
+  }
+
+  function renderLobby() {
+    const n = S.players.length, ready = n > 0 && totalRoles() === n;
+    document.getElementById('colMain').innerHTML = `
+      ${n === 0 ? inviteCard() : ''}
+      ${playersCard(true)}
+      ${n > 0 ? inviteCard() : ''}`;
+    document.getElementById('colSide').innerHTML = `
+      ${rolesCard()}
+      <div class="card stack">
+        <button class="btn primary lg block" data-deal ${ready ? '' : 'disabled'}>${ready ? `Deal roles to ${n} players` : 'Deal roles'}</button>
+        <div class="faint small center">${ready ? 'Everyone gets a secret role on their phone.' : (n ? 'The number of roles must match the number of players.' : 'Waiting for players…')}</div>
+      </div>`;
+    bindCommon();
+  }
+
+  // ----- game: phase control -----
+  function controlCard() {
+    if (S.game_over) {
+      const w = (S.winner || '').toLowerCase();
+      return `<div class="status-card over"><div class="section-label">Game over</div>
+        <div class="headline">${w === 'mafia' ? 'The Mafia win' : w === 'villagers' ? 'The Villagers win' : h(S.winner || '')}</div>
+        <div class="detail">Everyone can now see all the roles.</div>
+        <button class="btn primary lg block mt-16" data-restart>Play again (same players &amp; roles)</button></div>`;
+    }
+    if (!S.interactive) {
+      return `<div class="status-card"><div class="section-label">Manual mode</div>
+        <div class="headline">Roles are dealt</div>
+        <div class="detail">You run the night out loud. Use ⋯ next to a player to eliminate them.</div>
+        ${S.phase === 'day' ? votingBlock() : ''}</div>`;
+    }
+    if (S.phase === 'night') {
+      const steps = (S.host.night_steps || []).filter(s => s.present);
+      const done = S.host.night_complete;
+      const list = steps.map((s, i) => `<div class="step ${s.done ? 'done' : ''} ${s.current && !s.done ? 'current' : ''}">
+          <span class="dot">${s.done ? '✓' : i + 1}</span>
+          <div class="grow"><div class="what">${h(s.label)}</div><div class="faint tiny">${h(s.actor || '')}</div></div>
+          <span class="step-choice">${s.done ? (s.choice ? h(s.choice) : '<span class="faint">no one</span>') : (s.current ? '<span style="color:#c7d2fe">choosing…</span>' : '')}</span>
+        </div>`).join('');
+      const cur = steps.find(s => s.current && !s.done);
+      return `<div class="status-card night"><div class="section-label">Night ${S.night_no}</div>
+        <div class="headline">${done ? 'Everyone has acted' : cur ? `${h(cur.label)}, wake up` : 'Night in progress'}</div>
+        <div class="detail">${done ? 'Reveal what happened when you’re ready.' : 'Phones buzz twice each time a role finishes.'}</div>
+        <div class="steps mt-16">${list || '<div class="empty">No night roles are alive.</div>'}</div>
+        <div class="stack mt-16">
+          <button class="btn ${done ? 'day' : 'outline'} lg block" data-day>${done ? 'Reveal results & start day' : 'End night early'}</button>
+          ${!done && cur ? `<button class="btn ghost block" data-skip>Skip ${h(cur.label)}</button>` : ''}
+        </div></div>`;
+    }
+    if (S.phase === 'day') {
+      const k = (S.last_night && S.last_night.killed) || [];
+      const pend = (S.host.pending_suicide || []);
+      return `<div class="status-card day"><div class="section-label">Day ${S.night_no}</div>
+        <div class="headline">${k.length ? `${k.map(h).join(' & ')} ${k.length > 1 ? 'were' : 'was'} killed` : 'Nobody died last night'}</div>
+        <div class="detail">${S.last_night && S.last_night.muted ? `${h(S.last_night.muted)} is muted today.` : 'Nobody is muted.'}
+          ${S.last_day && S.last_day.lynched ? `<br>${h(S.last_day.lynched)} was voted out${S.last_day.suicide_killed ? ` and took ${h(S.last_day.suicide_killed)} with them` : ''}.` : ''}</div>
+        ${pend.length ? `<div class="alert warn mt-12">${pend.map(h).join(', ')} is choosing who to take down with them…</div>` : ''}
+        ${votingBlock()}
+        <div class="stack mt-16">
+          <button class="btn outline block" data-lynch>Vote someone out…</button>
+          <button class="btn night lg block" data-night>Start night ${S.night_no + 1}</button>
+        </div></div>`;
+    }
+    // dealt but night not started
+    return `<div class="status-card"><div class="section-label">Roles dealt</div>
+      <div class="headline">Everyone has a role</div>
+      <div class="detail">Give players a moment to check their phones, then start the first night.</div>
+      <button class="btn night lg block mt-16" data-start>Start night 1</button></div>`;
+  }
+
+  function votingBlock() {
+    const v = S.voting;
+    const t = Object.entries(v.tally || {}).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]);
+    const max = Math.max(1, ...t.map(([, c]) => c));
+    const started = v.active || (v.log && v.log.length);
+    return `<div class="card mt-16" style="background:rgba(0,0,0,.2)">
+      <div class="card-head"><h3>Voting</h3><span class="pill ${v.active ? 'day' : ''}">${v.active ? `${h(v.current_voter || '')} is voting` : started ? 'Finished' : 'Not started'}</span></div>
+      ${t.length ? `<div class="tally">${t.map(([n, c]) => `<div class="tally-row"><span class="strong" style="overflow:hidden;text-overflow:ellipsis">${h(n)}</span><div class="bar"><div style="width:${(c / max) * 100}%"></div></div><b>${c}</b></div>`).join('')}</div>` : (started ? '<div class="empty">No votes yet</div>' : '<div class="muted small">Players vote one at a time on their phones, in random order.</div>')}
+      <div class="row mt-12">
+        ${v.active ? '' : `<button class="btn sm day" data-vote-start>${started ? 'New vote' : 'Start voting'}</button>`}
+        ${started ? '<button class="btn sm ghost" data-vote-reset>Clear</button>' : ''}
+      </div></div>`;
+  }
+
+  function renderGame() {
+    document.getElementById('colMain').innerHTML = controlCard();
+    document.getElementById('colSide').innerHTML = playersCard(false);
+    bindCommon();
+  }
+
+  function renderSettings() {
+    const el = document.getElementById('settingsBody');
+    if (el.dataset.bound === '1') {
+      el.querySelector('#interactiveTgl').checked = !!S.interactive;
+      el.querySelector('#pwStatus').textContent = S.host.password_set ? 'A password is set.' : 'No password - anyone with the link can join.';
+      return;
+    }
+    el.dataset.bound = '1';
+    el.innerHTML = `
+      <div class="row"><div class="grow"><div class="strong">Interactive mode</div>
+        <div class="muted small">On: players act on their phones at night and vote in the app. Off: you run the night out loud; the app only deals roles.</div></div>
+        <label class="switch"><input type="checkbox" id="interactiveTgl" ${S.interactive ? 'checked' : ''} /><span></span></label></div>
+      <div class="row"><div class="grow"><div class="strong">Night alerts on this device</div>
+        <div class="muted small">${M.canVibrate() ? 'Vibrates twice' : 'Double beep + flash'} when a player finishes their night action.</div></div>
+        <label class="switch"><input type="checkbox" id="alertsTgl" ${M.alerts.enabled() ? 'checked' : ''} /><span></span></label></div>
+      <form class="field" id="pwForm" autocomplete="off"><label>Join password</label>
+        <div class="input-row"><input class="input" type="password" name="password" placeholder="Leave empty for none" /><button class="btn outline" type="submit">Save</button></div>
+        <span class="hint" id="pwStatus">${S.host.password_set ? 'A password is set.' : 'No password - anyone with the link can join.'}</span></form>`;
+    el.querySelector('#interactiveTgl').onchange = e => M.act(null, async () => {
+      await api('set-interactive', { method: 'POST', form: { interactive: e.target.checked ? 'true' : 'false' } });
+      M.toast(e.target.checked ? 'Interactive mode on' : 'Interactive mode off');
+    });
+    el.querySelector('#alertsTgl').onchange = e => { M.alerts.set(e.target.checked); M.unlockAudio(); if (e.target.checked) M.buzz({ force: true }); };
+    el.querySelector('#pwForm').onsubmit = e => {
+      e.preventDefault();
+      const btn = e.target.querySelector('button');
+      M.act(btn, async () => {
+        const d = await api('set-player-password', { method: 'POST', form: { password: e.target.password.value } });
+        e.target.password.value = '';
+        M.toast(d.password_set ? 'Password saved' : 'Password removed');
+      });
+    };
+  }
+
+  // ---------- events ----------
+  function bindCommon() {
+    const root = document.querySelector('main');
+    root.querySelectorAll('[data-share]').forEach(b => b.onclick = shareLink);
+    root.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { M.toast((await M.copy(JOIN_URL)) ? 'Link copied' : 'Copy failed', null, 1400); });
+    root.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => playerMenu(b.dataset.menu));
+    root.querySelectorAll('[data-toggle-roles]').forEach(b => b.onclick = () => { showRoles = !showRoles; render(); });
+    root.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { roles[+b.dataset.inc].count++; rolesChanged(); });
+    root.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const i = +b.dataset.dec; roles[i].count--; if (roles[i].count < 1) roles.splice(i, 1); rolesChanged(); });
+    root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => addRole(b.dataset.add, factionFor(b.dataset.add)));
+    root.querySelectorAll('[data-custom]').forEach(f => f.onsubmit = e => { e.preventDefault(); const n = f.name.value.trim(); if (n) { const fa = f.faction.value; f.reset(); if (document.activeElement) document.activeElement.blur(); addRole(n, fa); } });
+    const q = s => root.querySelector(s);
+    if (q('[data-deal]')) q('[data-deal]').onclick = e => deal(e.currentTarget);
+    if (q('[data-start]')) q('[data-start]').onclick = e => M.act(e.currentTarget, async () => { await api('start-game', { method: 'POST' }); load(); });
+    if (q('[data-night]')) q('[data-night]').onclick = e => M.act(e.currentTarget, async () => { await api('start-night', { method: 'POST' }); load(); });
+    if (q('[data-skip]')) q('[data-skip]').onclick = e => M.act(e.currentTarget, async () => {
+      const d = await api('advance-night-step', { method: 'POST' });
+      if (!d.advanced) M.toast('That was the last step - start the day when ready');
+      load();
+    });
+    if (q('[data-day]')) q('[data-day]').onclick = async e => {
+      const btn = e.currentTarget;
+      if (!S.host.night_complete) {
+        const ok = await M.confirmSheet({ title: 'End the night early?', body: 'Roles that haven’t acted yet will do nothing tonight.', ok: 'End night & reveal', tone: 'day' });
+        if (!ok) return;
+      }
+      M.act(btn, async () => { await api('start-day', { method: 'POST' }); load(); });
+    };
+    if (q('[data-restart]')) q('[data-restart]').onclick = e => restart(e.currentTarget, false);
+    if (q('[data-lynch]')) q('[data-lynch]').onclick = lynchSheet;
+    if (q('[data-vote-start]')) q('[data-vote-start]').onclick = e => M.act(e.currentTarget, async () => { await api('start-voting', { method: 'POST' }); M.toast('Voting started - players vote on their phones'); load(); });
+    if (q('[data-vote-reset]')) q('[data-vote-reset]').onclick = e => M.act(e.currentTarget, async () => { await api('reset-voting', { method: 'POST' }); load(); });
+  }
+
+  async function shareLink() {
+    const r = await M.share(JOIN_URL, `Join "${ROOM}" - Mafia`);
+    if (r === 'copied') M.toast('Link copied - paste it in your group chat');
+    else if (r === 'failed') M.toast('Couldn’t share - copy the link above', 'error');
+  }
+  document.getElementById('shareTop').onclick = shareLink;
+
+  function addRole(name, faction) {
+    roles = roles || [];
+    const ex = roles.find(r => r.name.toLowerCase() === name.toLowerCase());
+    if (ex) ex.count++; else roles.push({ name, count: 1, faction: faction || '' });
+    rolesChanged();
+  }
+  function rolesChanged() {
+    rolesDirty = true;
+    render();
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncRoles, 350);
+  }
+  async function syncRoles() {
+    clearTimeout(syncTimer);
+    if (!rolesDirty) return syncing;
+    rolesDirty = false;
+    const payload = (roles || []).map(r => ({ name: r.name, count: r.count, faction: r.faction || factionFor(r.name) }));
+    syncing = api('roles/set', { method: 'POST', json: { roles: payload } })
+      .catch(e => { M.toast(e.message, 'error'); })
+      .finally(() => { syncing = null; });
+    return syncing;
+  }
+
+  async function deal(btn) {
+    await M.act(btn, async () => {
+      btn.dataset.keep = '1'; btn.textContent = 'Dealing…';
+      await syncRoles();
+      await api('assign', { method: 'POST' });
+      // Manual mode has no nights: go straight to a running game so voting is available
+      if (!S.interactive) await api('start-game', { method: 'POST' });
+      M.toast('Roles dealt 🎭');
+      await load();
     });
   }
+
+  async function restart(btn, ask) {
+    if (ask) {
+      const ok = await M.confirmSheet({ title: 'Restart the game?', body: 'Everyone goes back to the lobby with the same roles set up. Current roles and deaths are cleared.', ok: 'Restart game' });
+      if (!ok) return;
+    }
+    M.act(btn, async () => { await api('restart', { method: 'POST' }); M.toast('Back to the lobby'); load(); });
+  }
+
+  function playerMenu(name) {
+    const p = S.players.find(x => x.name === name) || {};
+    const a = roleOf(name);
+    const canKill = S.game_started && p.alive;
+    const el = M.sheet(`
+      <div class="row">${M.avatar(name)}<div class="grow"><h2>${h(name)}</h2>${a.role ? `<div class="muted small">${h(a.role)} · ${p.alive ? 'alive' : 'dead'}</div>` : ''}</div></div>
+      <div class="stack mt-16">
+        ${canKill ? '<button class="btn block outline" data-kill>Eliminate</button>' : ''}
+        <button class="btn block danger" data-kick>Remove from room</button>
+        <button class="btn block ghost" data-cancel>Cancel</button>
+      </div>`, { key: 'menu' });
+    el.querySelector('[data-cancel]').onclick = M.closeSheet;
+    const k = el.querySelector('[data-kill]');
+    if (k) k.onclick = () => M.act(k, async () => { await api('kill-player', { method: 'POST', form: { player_name: name } }); M.closeSheet(); M.toast(`${name} eliminated`); load(); });
+    const kk = el.querySelector('[data-kick]');
+    kk.onclick = async () => {
+      if (S.game_started && !(await M.confirmSheet({ title: `Remove ${name}?`, body: 'They’ll need the link to rejoin, and won’t have a role until the next game.', ok: 'Remove' }))) return;
+      M.act(null, async () => { await api('kick-player', { method: 'POST', form: { player_name: name } }); M.closeSheet(); M.toast(`${name} removed`); load(); });
+    };
+  }
+
+  function lynchSheet() {
+    const t = S.voting.tally || {};
+    const names = alive().sort((a, b) => (t[b] || 0) - (t[a] || 0));
+    const top = names.length && (t[names[0]] || 0) > 0 ? names[0] : null;
+    let choice = top;
+    const el = M.sheet(`<div class="section-label">Day ${S.night_no}</div><h2 class="mt-4">Who is voted out?</h2>
+      <div class="choices mt-16">${names.map(n => `<button class="choice ${n === top ? 'selected' : ''}" data-n="${h(n)}">${M.avatar(n)}<span class="nm">${h(n)}${t[n] ? ` <span class="faint tiny">${t[n]} vote${t[n] > 1 ? 's' : ''}</span>` : ''}</span></button>`).join('')}</div>
+      <div class="stack mt-16"><button class="btn primary lg block" data-go ${top ? '' : 'disabled'}>${top ? `Vote out ${h(top)}` : 'Pick a player'}</button>
+      <button class="btn ghost block" data-cancel>Cancel</button></div>`, { key: 'lynch' });
+    const go = el.querySelector('[data-go]');
+    el.querySelectorAll('.choice').forEach(b => b.onclick = () => {
+      el.querySelectorAll('.choice').forEach(x => x.classList.remove('selected')); b.classList.add('selected');
+      choice = b.dataset.n; go.disabled = false; go.textContent = `Vote out ${choice}`;
+    });
+    el.querySelector('[data-cancel]').onclick = M.closeSheet;
+    go.onclick = () => M.act(go, async () => {
+      const d = await api('lynch', { method: 'POST', form: { player_name: choice } });
+      M.closeSheet();
+      M.toast(d.suicide_prompted ? `${choice} gets a final act on their phone…` : `${choice} was voted out`, null, 3000);
+      load();
+    });
+  }
+
+  document.getElementById('restartBtn').onclick = e => restart(e.currentTarget, true);
+  document.getElementById('resetBtn').onclick = async e => {
+    if (!(await M.confirmSheet({ title: 'Remove everyone?', body: 'All players and roles are removed. Players will have to join again.', ok: 'Remove all' }))) return;
+    M.act(e.currentTarget, async () => { await api('reset', { method: 'POST' }); roles = []; rolesDirty = false; M.toast('Room cleared'); load(); });
+  };
+  document.getElementById('closeBtn').onclick = async e => {
+    if (!(await M.confirmSheet({ title: 'Close this room?', body: 'The room is deleted for everyone. This can’t be undone.', ok: 'Close room' }))) return;
+    M.act(e.currentTarget, async () => { await api('close', { method: 'POST' }); M.session.clearHost(); location.href = '/'; });
+  };
+  document.getElementById('chatDetails').addEventListener('toggle', e => { if (e.target.open) document.getElementById('chatBadge').classList.add('hidden'); });
+
+  // role pool (descriptions + factions) - loaded once
+  Promise.all([fetch('/role_descriptions.json').then(r => r.json()), fetch('/api/factions').then(r => r.json())])
+    .then(([desc, fac]) => {
+      const fmap = (fac && fac.factions) || {};
+      pool = Object.keys(desc).map(k => ({ name: k.replace(/\b\w/g, c => c.toUpperCase()), faction: fmap[k.toLowerCase()] || '', desc: desc[k] }));
+      if (S) render();
+    }).catch(() => { });
+
+  const live = M.live(ROOM, {
+    onChange: load,
+    onBuzz: () => { M.buzz(); M.toast('✓ A player finished their night action', null, 1800); },
+    onConnection: setConn,
+    onClosed: closed,
+  });
+})();
 </script>
-</html>
+{% endblock %}

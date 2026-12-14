@@ -1,29 +1,11 @@
-// Minimal service worker to enable simple offline caching and PWA installability
-const CACHE_NAME = 'mafia-game-cache-v1';
-const URLS_TO_CACHE = [
-  '/',
-  '/static/mafia_bg_pic.jpg',
-];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(URLS_TO_CACHE))
-  );
-});
-
+// Minimal service worker. It deliberately caches nothing: game pages must always come
+// from the server so a returning player is routed to their current screen. Old caches
+// from earlier versions are removed on activation.
+self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keyList) => Promise.all(
-      keyList.map((key) => {
-        if (key !== CACHE_NAME) return caches.delete(key);
-      })
-    ))
-  );
-});
-
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  event.respondWith(
-    caches.match(event.request).then((response) => response || fetch(event.request))
+    caches.keys()
+      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });

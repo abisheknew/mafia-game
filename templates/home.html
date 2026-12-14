@@ -1,180 +1,84 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>Mafia Game</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="manifest" href="/static/manifest.json">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Mafia Game">
-  <link rel="apple-touch-icon" href="/static/mafia_bg_pic.jpg">
-  <style>
-    body { 
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; 
-      padding: 2rem; 
-      background: 
-        linear-gradient(135deg, rgba(248, 250, 252, 0.9) 0%, rgba(226, 232, 240, 0.8) 50%, rgba(203, 213, 225, 0.9) 100%),
-        url('/static/mafia_bg_pic.jpg'),
-        url('static/mafia_bg_pic.jpg'),
-        url('{{ url_for("static", filename="mafia_bg_pic.jpg") }}'),
-        linear-gradient(135deg, #1e293b 0%, #0f172a 50%, #374151 100%);
-      background-size: cover;
-      background-position: center;
-      background-attachment: fixed;
-      background-repeat: no-repeat;
-      color: #e2e8f0; 
-      text-align: center; 
-      min-height: 100vh;
-      margin: 0;
-      position: relative;
-    }
-    
-    .container { 
-      max-width: 520px; 
-      margin: 18vh auto; 
-      background: rgba(15, 23, 42, 0.95);
-      padding: 3rem;
-      border-radius: 12px;
-      box-shadow: 0 15px 40px rgba(0,0,0,0.4);
-      border: 1px solid #334155;
-      position: relative;
-      z-index: 1;
-      backdrop-filter: blur(15px);
-    }
-    h1 { 
-      font-size: 2.5rem; 
-      color: #f1f5f9; 
-      margin-bottom: 1rem;
-      text-shadow: 2px 2px 4px rgba(0,0,0,0.7);
-    }
-    p { 
-      color: #94a3b8; 
-      margin-bottom: 2rem; 
-      font-size: 1.1rem;
-    }
-    .btn { 
-      display: inline-block; 
-      text-decoration: none; 
-      padding: 1rem 2rem; 
-      font-size: 1.1rem; 
-      border-radius: 10px; 
-      font-weight: 600; 
-      transition: all 0.2s ease; 
-      border: none;
-      cursor: pointer;
-    }
-    .btn-primary { 
-      background: #2563eb; 
-      color: white; 
-    }
-    .btn-primary:hover { 
-      background: #1e40af; 
-      transform: translateY(-2px);
-      box-shadow: 0 5px 15px rgba(37, 99, 235, 0.3);
-    }
-    .btn-secondary { 
-      background: rgb(4, 167, 4); 
-      color: #e2e8f0; 
-      margin-left: 1rem; 
-    }
-    .btn-secondary:hover { 
-      background: #2a5834; 
-      transform: translateY(-2px);
-      box-shadow: 0 5px 15px rgba(55, 65, 81, 0.3);
-    }
-    .form-section {
-      margin-top: 2rem;
-      padding-top: 2rem;
-      border-top: 1px solid #334155;
-    }
-    input[type="text"] {
-      padding: 0.75rem;
-      border-radius: 8px;
-      border: 1px solid #475569;
-      width: 60%;
-      background: #374151;
-      color: #f1f5f9;
-      font-size: 1rem;
-    }
-    input[type="text"]:focus {
-      outline: none;
-      border-color: #2563eb;
-      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
-    }
-    input[type="text"]::placeholder {
-      color: #94a3b8;
-    }
-    .error {
-      background: #7f1d1d;
-      color: #fca5a5;
-      padding: 1rem;
-      border-radius: 8px;
-      margin-bottom: 1rem;
-      border: 1px solid #dc2626;
-    }
-    .footer { 
-      position: fixed; 
-      bottom: 2rem; 
-      left: 0;
-      right: 0;
-      text-align: center; 
-      color: #f1f5f9;
-      font-size: 0.9rem; 
-      z-index: 1;
-      text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
-    }
-    
-    /* Mobile responsiveness */
-    @media (max-width: 768px) {
-      body {
-        background-attachment: scroll;
-      }
-      .container {
-        margin: 5vh auto;
-        padding: 2rem;
-        background: rgba(15, 23, 42, 0.98);
-      }
-    }
-    
-    @media (max-width: 1200px) {
-      .container {
-        background: rgba(15, 23, 42, 0.97);
-      }
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
+{% extends "_base.html" %}
+{% block title %}Mafia - play with friends{% endblock %}
+{% block body %}
+<main class="page stack-lg">
+  <div class="hero">
+    <img src="/static/mafia_bg_pic.jpg" alt="" width="96" height="96" />
     <h1>MAFIA</h1>
-    <p>The classic party game of deception and deduction, now online.</p>
-    
-    {% if error %}
-    <div class="error">{{ error }}</div>
-    {% endif %}
-    
+    <p>The party game of lies and deduction.</p>
+  </div>
+
+  <div id="resuming" class="alert info hidden">Reconnecting you to your game…</div>
+
+  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+
+  {% if host_room %}
+  <a class="card row" href="{{ url_for('host_dashboard', room_name=host_room) }}" style="text-decoration:none">
+    <div class="grow">
+      <div class="section-label">You're hosting</div>
+      <div class="strong mt-4">{{ host_room }}</div>
+    </div>
+    <span class="btn sm primary">Open host screen →</span>
+  </a>
+  {% endif %}
+
+  <section class="card stack">
     <div>
-      <a href="{{ url_for('create_room') }}" class="btn btn-primary">Create a Game Room</a>
-      <a href="{{ url_for('host_login') }}" class="btn btn-secondary">Host Login</a>
+      <h2>Join a game</h2>
+      <p class="muted small mt-4">Got a link from the host? Just open it. Otherwise type the room name.</p>
     </div>
-    
-    <div class="form-section">
-      <form method="get" action="{{ url_for('join_page', room_name='') }}" onsubmit="event.preventDefault(); window.location.href='/room/' + encodeURIComponent(document.getElementById('room_input').value)">
-        <input id="room_input" type="text" placeholder="Enter room name to join..." required />
-        <button class="btn btn-primary" style="margin-left:0.5rem;">Join Game</button>
-      </form>
+    <form id="joinForm" class="input-row" autocomplete="off">
+      <input id="roomInput" class="input" placeholder="Room name" aria-label="Room name" maxlength="30" autocapitalize="off" enterkeyhint="go" required />
+      <button class="btn primary" type="submit">Join</button>
+    </form>
+  </section>
+
+  <div class="divider">or</div>
+
+  <section class="card stack">
+    <div>
+      <h2>Host a game</h2>
+      <p class="muted small mt-4">Create a room, share the link, deal the roles and run the night.</p>
     </div>
-  </div>
-  
-  <div class="footer">
-    <b style="color: #7f1d1d;font-size: large;">Created by Scissors. Powered by Sunisha and Diet Coke</b>
-  </div>
-</body>
+    <a class="btn block lg outline" href="{{ url_for('create_room') }}">Create a room</a>
+    <a class="btn block ghost sm" href="{{ url_for('host_login') }}">Already hosting? Log back in</a>
+  </section>
+
+  <p class="footer-note">Created by Scissors. Powered by Sunisha and Diet Coke</p>
+</main>
+
 <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function() {
-      navigator.serviceWorker.register('/static/sw.js').catch(function(err){ console.warn('SW registration failed:', err); });
+  (function () {
+    const M = window.Mafia;
+    document.getElementById('joinForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const r = document.getElementById('roomInput').value.trim();
+      if (r) location.href = '/room/' + encodeURIComponent(r);
     });
-  }
+
+    // The server didn't recognise this browser. If localStorage still holds a session
+    // (e.g. cookies were cleared or the browser restarted), resume it automatically.
+    (async () => {
+      const box = document.getElementById('resuming');
+      if (M.session.player()) {
+        box.classList.remove('hidden');
+        const url = await M.tryResumePlayer();
+        if (url) { location.replace(url); return; }
+        box.classList.add('hidden');
+      }
+      {% if not host_room %}
+      if (M.session.host()) {
+        const url = await M.tryResumeHost();
+        if (url) {
+          const s = M.session.host();
+          const a = document.createElement('a');
+          a.className = 'card row'; a.href = url; a.style.textDecoration = 'none';
+          a.innerHTML = `<div class="grow"><div class="section-label">You're hosting</div><div class="strong mt-4">${M.h(s.room)}</div></div><span class="btn sm primary">Open host screen →</span>`;
+          box.after(a);
+        }
+      }
+      {% endif %}
+    })();
+  })();
 </script>
-</html>
+{% endblock %}
