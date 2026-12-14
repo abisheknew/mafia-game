@@ -3,8 +3,8 @@
   "short_name": "Mafia",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#0b0b10",
+  "theme_color": "#0b0b10",
   "icons": [
     {
       "src": "/static/mafia_bg_pic.jpg",
