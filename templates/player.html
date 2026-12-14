@@ -1,0 +1,398 @@
+{% extends "_base.html" %}
+{% block title %}{{ name }} · {{ room_name }} - Mafia{% endblock %}
+{% block body %}
+<header class="topbar"><div class="topbar-inner">
+  <span class="brand">Mafia</span>
+  <span class="title grow" id="roomTitle">{{ room_name }}</span>
+  <span class="pill lobby" id="phasePill">Lobby</span>
+  <span class="pill live tiny" id="connPill" title="Live connection">Live</span>
+</div></header>
+
+<main class="page stack-lg" id="app">
+  <div id="statusBox"><div class="status-card"><div class="headline skeleton">Loading game…</div></div></div>
+  <div id="roleBox"></div>
+  <div id="infoBox" class="stack"></div>
+  <div id="playersBox"></div>
+  <div id="chatBox" class="hidden">
+    <details class="disclosure" id="chatDetails">
+      <summary><span id="chatTitle">Chat</span><span class="pill hidden" id="chatBadge">new</span></summary>
+      <div class="body" id="chatMount"></div>
+    </details>
+  </div>
+
+  <details class="disclosure" id="settingsBox">
+    <summary>Settings</summary>
+    <div class="body stack">
+      <div class="row">
+        <div class="grow">
+          <div class="strong">Night alerts</div>
+          <div class="muted small" id="alertsHint"></div>
+        </div>
+        <label class="switch"><input type="checkbox" id="alertsToggle" /><span></span></label>
+      </div>
+      <button class="btn sm outline" id="testBuzz" type="button">Test alert</button>
+      <div class="row mt-8">
+        <div class="grow muted small">Playing as <b>{{ name }}</b> in <b>{{ room_name }}</b></div>
+      </div>
+      <form method="post" action="{{ url_for('leave') }}" id="leaveForm">
+        <input type="hidden" name="player_name" value="{{ name }}" />
+        <input type="hidden" name="room_name" value="{{ room_name }}" />
+        <button class="btn block danger" type="submit">Leave this game</button>
+      </form>
+    </div>
+  </details>
+</main>
+
+<script>
+(function () {
+  const M = window.Mafia, h = M.h;
+  const ROOM = {{ room_name | tojson }};
+  const ME = {{ name | tojson }};
+  const TOKEN = {{ player_token | tojson }};
+  M.session.savePlayer(ROOM, ME, TOKEN);
+
+  const ACTIONS = {
+    mafia_final:    { title: 'Who does the Mafia kill?', verb: 'Kill', none: 'No kill tonight', tone: 'primary' },
+    framer_pick:    { title: 'Who do you frame?', verb: 'Frame', none: 'Frame no one', tone: 'primary' },
+    cop_check:      { title: 'Who do you investigate?', verb: 'Investigate', none: 'Skip tonight', tone: 'night' },
+    doctor_save:    { title: 'Who do you save?', verb: 'Save', none: 'Save no one', tone: 'good' },
+    bodyguard_save: { title: 'Who do you protect?', verb: 'Protect', none: 'Protect no one', tone: 'good' },
+    vigilante_kill: { title: 'Who do you shoot?', verb: 'Shoot', none: 'Hold fire', tone: 'primary' },
+    sheriff_mute:   { title: 'Who is muted tomorrow?', verb: 'Mute', none: 'Mute no one', tone: 'night' },
+  };
+
+  let S = null;              // last state
+  let revealed = false;      // role card revealed?
+  let dismissed = {};        // sheet keys the player closed on purpose
+  let chat = null;
+  let fetching = null, again = false;
+
+  // ---------- data ----------
+  async function load() {
+    if (fetching) { again = true; return fetching; }
+    fetching = (async () => {
+      try {
+        const d = await M.api(M.roomApi(ROOM, 'state'));
+        live.observeBuzz(d.buzz);
+        S = d;
+        if (!d.me) return gone('You are no longer in this room', 'The host may have removed you. You can join again with the room link.');
+        render();
+      } catch (e) {
+        if (e.status === 404) return gone('This room has closed', 'The host closed the room or it expired.');
+        setConn(false);
+      } finally {
+        fetching = null;
+        if (again) { again = false; load(); }
+      }
+    })();
+    return fetching;
+  }
+
+  function gone(title, body) {
+    M.session.clearPlayer();
+    M.keepAwake(false);
+    if (live) live.stop();
+    if (chat) chat.stop();
+    M.closeSheet();
+    document.getElementById('app').innerHTML = `
+      <div class="status-card over"><div class="headline">${h(title)}</div><div class="detail">${h(body)}</div></div>
+      <a class="btn primary lg block" href="/room/${encodeURIComponent(ROOM)}">Rejoin ${h(ROOM)}</a>
+      <a class="btn block ghost" href="/">Home</a>`;
+    // clear the cookies server-side
+    fetch('/', { credentials: 'same-origin', cache: 'no-store' }).catch(() => {});
+  }
+
+  function setConn(ok) {
+    const p = document.getElementById('connPill');
+    p.className = 'pill tiny ' + (ok ? 'live' : 'offline');
+    p.textContent = ok ? 'Live' : 'Reconnecting';
+  }
+
+  // ---------- rendering ----------
+  function phaseInfo() {
+    if (S.game_over) return { cls: 'over', pill: 'Game over', pillCls: 'bad' };
+    if (!S.game_started || !S.me.role) return { cls: '', pill: 'Lobby', pillCls: 'lobby' };
+    if (!S.interactive) return { cls: '', pill: 'In game', pillCls: 'good' };
+    if (S.phase === 'night') return { cls: 'night', pill: `Night ${S.night_no || ''}`.trim(), pillCls: 'night' };
+    if (S.phase === 'day') return { cls: 'day', pill: `Day ${S.night_no || ''}`.trim(), pillCls: 'day' };
+    return { cls: '', pill: 'Starting', pillCls: 'warn' };
+  }
+
+  function render() {
+    const me = S.me, inGame = S.game_started && !!me.role;
+    const pi = phaseInfo();
+    document.body.className = (S.phase === 'night' && inGame && S.interactive && !S.game_over) ? 'phase-night' : (S.phase === 'day' && inGame && S.interactive && !S.game_over ? 'phase-day' : '');
+    const pill = document.getElementById('phasePill');
+    pill.className = 'pill ' + pi.pillCls; pill.textContent = pi.pill;
+
+    renderStatus(pi);
+    renderRole();
+    renderInfo();
+    renderPlayers();
+    renderChat();
+    syncSheets();
+    M.keepAwake(inGame && me.alive && !S.game_over);
+  }
+
+  function lastNightText() {
+    const k = (S.last_night && S.last_night.killed) || [];
+    const parts = [];
+    parts.push(k.length ? `<b>${k.map(h).join(', ')}</b> ${k.length > 1 ? 'were' : 'was'} killed last night.` : 'Nobody died last night.');
+    if (S.last_night && S.last_night.muted) parts.push(`<b>${h(S.last_night.muted)}</b> is muted today.`);
+    return parts.join(' ');
+  }
+
+  function renderStatus(pi) {
+    const me = S.me, box = document.getElementById('statusBox');
+    let label = '', headline = '', detail = '', extra = '';
+
+    if (S.game_over) {
+      const w = (S.winner || '').toLowerCase();
+      const mine = me.faction && w && me.faction.toLowerCase().startsWith(w.slice(0, 5));
+      label = 'Game over';
+      headline = `${w === 'mafia' ? 'The Mafia' : w === 'villagers' ? 'The Villagers' : h(S.winner || 'Nobody')} win${mine ? ' - that’s you! 🎉' : ''}`;
+      detail = 'Waiting for the host to start a new game.';
+    } else if (!S.game_started || !me.role) {
+      label = 'Lobby';
+      headline = S.game_started ? 'A game is in progress' : `You're in, ${h(me.name)}!`;
+      const n = S.players.length;
+      detail = S.game_started
+        ? 'You joined mid-game. You’ll get a role when the host starts the next round.'
+        : `Waiting for the host to deal roles · ${n} player${n === 1 ? '' : 's'} here${S.roles_total ? ` · ${S.roles_total} roles set` : ''}`;
+    } else if (!me.alive) {
+      label = 'Spectating';
+      headline = 'You’ve been eliminated 💀';
+      detail = 'Stay quiet in the room! You can watch the game and chat with the other dead players below.';
+      if (S.interactive && S.phase === 'night') detail += `<br><span class="muted">Now: Night ${S.night_no} · ${h(S.night_step ? S.night_step.label : '')}</span>`;
+    } else if (!S.interactive) {
+      label = 'Game on';
+      headline = 'Roles are dealt';
+      detail = 'Check your role below. The host runs this round in person.';
+    } else if (S.phase === 'night') {
+      label = `Night ${S.night_no || ''}`;
+      if (me.action) {
+        const a = ACTIONS[me.action] || { title: 'Your turn', verb: 'Choose' };
+        headline = 'Your turn 🌙';
+        detail = a.title;
+        extra = `<button class="btn night lg block mt-12" id="openAction">Choose now</button>`;
+      } else {
+        headline = 'Eyes closed 😴';
+        detail = S.night_step ? `The ${h(S.night_step.label)} is awake.` : 'Waiting for the host to start the day.';
+        if (S.night_step && S.night_step.name === 'mafia' && me.faction.toLowerCase() === 'mafia') detail = 'The Mafia is choosing a victim.';
+      }
+    } else if (S.phase === 'day') {
+      label = `Day ${S.night_no || ''}`;
+      headline = 'Good morning ☀️';
+      detail = lastNightText();
+      if (S.last_day && S.last_day.lynched) detail += `<br>${h(S.last_day.lynched)} was voted out${S.last_day.suicide_killed ? ` and took ${h(S.last_day.suicide_killed)} with them` : ''}.`;
+      if (S.voting.active) {
+        detail += `<br><br>${S.voting.my_turn ? '<b>It’s your turn to vote.</b>' : `Voting: waiting for <b>${h(S.voting.current_voter || '')}</b>`}`;
+        if (S.voting.my_turn) extra = `<button class="btn day lg block mt-12" id="openVote">Vote now</button>`;
+      }
+    } else {
+      label = 'Get ready';
+      headline = 'Roles are dealt';
+      detail = 'Look at your role (tap the card), then wait for the host to start the night.';
+    }
+
+    box.innerHTML = `<div class="status-card ${pi.cls}">
+      <div class="section-label">${label}</div>
+      <div class="headline">${headline}</div>
+      <div class="detail">${detail}</div>${extra}</div>`;
+    const oa = document.getElementById('openAction'); if (oa) oa.onclick = () => { delete dismissed[actionKey()]; openAction(); };
+    const ov = document.getElementById('openVote'); if (ov) ov.onclick = () => { delete dismissed[voteKey()]; openVote(); };
+  }
+
+  function renderRole() {
+    const me = S.me, box = document.getElementById('roleBox');
+    if (!S.game_started || !me.role) { box.innerHTML = ''; return; }
+    const fc = M.factionClass(me.faction);
+    const mates = (me.teammates || []).length
+      ? `<div class="mt-12"><div class="section-label">Your team</div><div class="chips mt-8">${me.teammates.map(t => `<span class="chip">${h(t.name)} <span class="faint small">${h(t.role)}</span></span>`).join('')}</div></div>` : '';
+    box.innerHTML = `
+      <div class="role-card ${fc} ${revealed ? 'revealed' : ''} ${me.alive ? '' : 'dead'}" id="roleCard" role="button" aria-pressed="${revealed}" tabindex="0">
+        <div class="content">
+          <div class="row between"><span class="section-label">Your role</span>${me.faction ? `<span class="pill fbg-${fc}">${h(me.faction)}</span>` : ''}</div>
+          <div class="role-name">${h(me.role)}</div>
+          <div class="role-desc">${h(me.description)}</div>
+          ${mates}
+          <div class="faint tiny mt-12">Tap to hide</div>
+        </div>
+        <div class="cover"><div class="big">🂠</div><div class="strong">Tap to see your role</div><div class="faint small">Keep it secret</div></div>
+      </div>`;
+    const card = document.getElementById('roleCard');
+    const toggle = () => { revealed = !revealed; card.classList.toggle('revealed', revealed); card.setAttribute('aria-pressed', revealed); };
+    card.onclick = toggle;
+    card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+  }
+
+  function renderInfo() {
+    const me = S.me, box = document.getElementById('infoBox');
+    const out = [];
+    if (me.report && me.report.checked && S.game_started && S.interactive) {
+      const r = String(me.report.result || '');
+      out.push(`<div class="card row"><div class="grow"><div class="section-label">Your investigation</div>
+        <div class="mt-4"><b>${h(me.report.checked)}</b> is <span class="pill fbg-${M.factionClass(r) || 'neutral'}">${h(r)}</span></div></div></div>`);
+    }
+    // voting tally during the day
+    const v = S.voting;
+    if (S.game_started && S.phase === 'day' && (v.active || (v.log && v.log.length))) {
+      const t = Object.entries(v.tally || {}).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]);
+      const max = Math.max(1, ...t.map(([, c]) => c));
+      out.push(`<div class="card"><div class="card-head"><h3>Votes</h3><span class="pill ${v.active ? 'day' : ''}">${v.active ? 'In progress' : 'Finished'}</span></div>
+        ${t.length ? `<div class="tally">${t.map(([n, c]) => `<div class="tally-row"><span class="strong" style="overflow:hidden;text-overflow:ellipsis">${h(n)}</span><div class="bar"><div style="width:${(c / max) * 100}%"></div></div><b>${c}</b></div>`).join('')}</div>` : '<div class="empty">No votes yet</div>'}
+        ${v.log && v.log.length ? `<div class="faint small mt-12">${v.log.map(l => `${h(l.voter)} → ${h(l.choice)}`).join(' · ')}</div>` : ''}</div>`);
+    }
+    // spectators / game over: everyone's roles
+    if (S.assignments && (S.game_over || !me.alive)) {
+      out.push(`<div class="card"><div class="card-head"><h3>Everyone's roles</h3></div><div class="list">
+        ${S.assignments.map(a => `<div class="list-item ${a.alive ? '' : 'dead'}">${M.avatar(a.name)}<span class="name grow">${h(a.name)}</span><span class="pill fbg-${M.factionClass(a.faction) || 'neutral'}">${h(a.role)}</span></div>`).join('')}
+      </div></div>`);
+    }
+    box.innerHTML = out.join('');
+  }
+
+  function renderPlayers() {
+    const box = document.getElementById('playersBox');
+    if (S.assignments && (S.game_over || !S.me.alive)) { box.innerHTML = ''; return; }
+    const alive = S.players.filter(p => p.alive).length;
+    box.innerHTML = `<div class="card"><div class="card-head"><h3>Players</h3><span class="sub">${S.game_started && S.me.role ? `${alive} alive` : S.players.length}</span></div>
+      <div class="chips">${S.players.map(p => `<span class="chip ${p.name === ME ? 'me' : ''} ${p.alive ? '' : 'dead'}">${h(p.name)}${p.name === ME ? ' <span class="faint tiny">you</span>' : ''}</span>`).join('') || '<span class="empty">Nobody yet</span>'}</div></div>`;
+  }
+
+  function renderChat() {
+    const me = S.me;
+    // Chat is for the lobby and for eliminated players - not for alive players mid-game
+    const show = !S.game_started || !me.role || !me.alive || S.game_over;
+    const box = document.getElementById('chatBox');
+    box.classList.toggle('hidden', !show);
+    document.getElementById('chatTitle').textContent = (S.game_started && me.role && !me.alive && !S.game_over) ? 'Spectator chat' : 'Lobby chat';
+    if (show && !chat) {
+      chat = M.chat(document.getElementById('chatMount'), {
+        room: ROOM, me: ME,
+        roleOf: n => (S && S.assignments && (!S.me.alive || S.game_over)) ? ((S.assignments.find(a => a.name === n) || {}).role || null) : null,
+        onMessage: () => { if (!document.getElementById('chatDetails').open) document.getElementById('chatBadge').classList.remove('hidden'); },
+      });
+    } else if (!show && chat) { chat.stop(); chat = null; document.getElementById('chatMount').innerHTML = ''; }
+  }
+  document.getElementById('chatDetails').addEventListener('toggle', e => { if (e.target.open) document.getElementById('chatBadge').classList.add('hidden'); });
+
+  // ---------- sheets: night action, vote, final act ----------
+  const actionKey = () => `act:${S.night_no}:${S.me.action}`;
+  const voteKey = () => `vote:${(S.voting.log || []).length}`;
+
+  function syncSheets() {
+    const me = S.me, open = M.sheetKey();
+    if (me.suicide_choices) { if (open !== 'suicide') openSuicide(); return; }
+    if (me.action && me.alive) { if (open !== actionKey() && !dismissed[actionKey()]) openAction(); return; }
+    if (S.voting.my_turn) { if (open !== voteKey() && !dismissed[voteKey()]) openVote(); return; }
+    // nothing pending -> close any stale action/vote sheet
+    if (open && (open.startsWith('act:') || open.startsWith('vote:') || open === 'suicide')) M.closeSheet();
+  }
+
+  function pickerSheet({ key, cls, title, sub, names, verb, tone, noneLabel, onSubmit, sticky }) {
+    let choice = undefined;
+    const el = M.sheet(`
+      <div class="section-label">${h(sub || '')}</div>
+      <h2 class="mt-4">${h(title)}</h2>
+      <div class="choices mt-16" data-choices>
+        ${names.map(n => `<button class="choice" data-n="${h(n)}">${M.avatar(n)}<span class="nm">${h(n)}${n === ME ? ' <span class="faint tiny">(you)</span>' : ''}</span></button>`).join('')}
+        ${noneLabel ? `<button class="choice none" data-none>${h(noneLabel)}</button>` : ''}
+      </div>
+      <div class="stack mt-16">
+        <button class="btn lg block ${tone || 'primary'}" data-go disabled>Pick someone</button>
+        ${sticky ? '' : '<button class="btn block ghost" data-later>Not yet</button>'}
+      </div>`, { key, cls, sticky: true });
+    const go = el.querySelector('[data-go]');
+    el.querySelectorAll('.choice').forEach(b => b.onclick = () => {
+      el.querySelectorAll('.choice').forEach(x => x.classList.remove('selected'));
+      b.classList.add('selected');
+      choice = b.hasAttribute('data-none') ? '' : b.dataset.n;
+      go.disabled = false;
+      go.textContent = choice ? `${verb} ${choice}` : noneLabel;
+    });
+    go.onclick = () => M.act(go, async () => { go.dataset.keep = '1'; go.textContent = 'Sending…'; await onSubmit(choice); });
+    const later = el.querySelector('[data-later]');
+    if (later) later.onclick = () => { dismissed[key] = true; M.closeSheet(); };
+    return el;
+  }
+
+  function aliveNames() { return S.players.filter(p => p.alive).map(p => p.name); }
+
+  function openAction() {
+    const a = ACTIONS[S.me.action] || { title: 'Make your choice', verb: 'Choose', none: 'No one' };
+    const key = actionKey(), action = S.me.action;
+    pickerSheet({
+      key, cls: 'night', title: a.title, sub: `Night ${S.night_no} · ${S.me.role}`,
+      names: aliveNames(), verb: a.verb, tone: a.tone, noneLabel: a.none,
+      onSubmit: async target => {
+        const d = await M.api(M.roomApi(ROOM, 'action'), { method: 'POST', form: { action_type: action, target: target || '' } });
+        dismissed[key] = true;
+        if (d.cop_result && d.cop_result.checked) {
+          const r = d.cop_result, fc = M.factionClass(r.result) || 'neutral';
+          const el = M.sheet(`<div class="section-label">Investigation result</div>
+            <h2 class="mt-8">${h(r.checked)} is <span class="pill fbg-${fc}" style="font-size:1rem">${h(r.result)}</span></h2>
+            <p class="muted mt-8">Only you can see this. It stays on your screen as a reminder.</p>
+            <button class="btn lg block night mt-16" data-ok>Got it - close eyes</button>`, { key: 'result', cls: 'night' });
+          el.querySelector('[data-ok]').onclick = () => M.closeSheet();
+        } else {
+          M.closeSheet();
+          M.toast('Done - close your eyes 🌙');
+        }
+        load();
+      },
+    });
+  }
+
+  function openVote() {
+    const key = voteKey();
+    pickerSheet({
+      key, cls: '', title: 'Who do you vote out?', sub: `Day ${S.night_no} · your vote`,
+      names: aliveNames().filter(n => n !== ME), verb: 'Vote for', tone: 'day', noneLabel: null,
+      onSubmit: async target => {
+        if (!target) return;
+        await M.api(M.roomApi(ROOM, 'vote'), { method: 'POST', form: { choice: target } });
+        dismissed[key] = true; M.closeSheet(); M.toast('Vote cast'); load();
+      },
+    });
+  }
+
+  function openSuicide() {
+    pickerSheet({
+      key: 'suicide', cls: '', title: 'Take someone down with you', sub: 'Final act',
+      names: S.me.suicide_choices || [], verb: 'Take', tone: 'primary', noneLabel: null, sticky: true,
+      onSubmit: async target => {
+        if (!target) return;
+        await M.api(M.roomApi(ROOM, 'suicide'), { method: 'POST', form: { target } });
+        M.closeSheet(); M.toast('Boom 💥'); load();
+      },
+    });
+  }
+
+  // ---------- settings ----------
+  const tgl = document.getElementById('alertsToggle');
+  tgl.checked = M.alerts.enabled();
+  tgl.onchange = () => { M.alerts.set(tgl.checked); M.unlockAudio(); if (tgl.checked) M.buzz({ force: true }); };
+  document.getElementById('alertsHint').textContent = M.canVibrate()
+    ? 'Your phone vibrates twice whenever a player finishes their night action. Keep this screen open.'
+    : 'This browser can’t vibrate (iPhones don’t allow it), so you’ll get a soft double beep instead. Keep this screen open.';
+  document.getElementById('testBuzz').onclick = () => { M.unlockAudio(); setTimeout(() => M.buzz({ force: true }), 50); };
+  document.getElementById('leaveForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const ok = await M.confirmSheet({ title: 'Leave this game?', body: 'You’ll be removed from the room. You can rejoin with the link.', ok: 'Leave game', tone: 'primary' });
+    if (ok) { M.session.clearPlayer(); e.target.submit(); }
+  });
+
+  // kicked from the room -> chat stream carries a kick message
+  // (state refresh also detects it, this is just faster)
+
+  // ---------- go live ----------
+  const live = M.live(ROOM, {
+    onChange: load,
+    onBuzz: () => M.buzz(),
+    onConnection: setConn,
+    onClosed: () => gone('This room has closed', 'The host closed the room.'),
+  });
+})();
+</script>
+{% endblock %}
