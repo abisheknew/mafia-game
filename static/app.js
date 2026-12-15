@@ -379,6 +379,24 @@
       .catch(() => null);
   }
 
+  // ---------- host who is also a player: "My role | Host" tabs in the top bar ----------
+  // opts: { room, active: 'play'|'host', show: bool, ping: { play: bool, host: bool } }
+  M.modeTabs = function (opts) {
+    const bar = document.querySelector('.topbar');
+    if (!bar) return;
+    let nav = document.getElementById('modeTabs');
+    if (!opts.show) { if (nav) nav.remove(); return; }
+    if (!nav) {
+      nav = document.createElement('nav');
+      nav.id = 'modeTabs'; nav.className = 'mode-tabs'; nav.setAttribute('aria-label', 'Switch view');
+      bar.appendChild(nav);
+    }
+    const ping = opts.ping || {};
+    const tab = (key, href, label) => `<a href="${href}" class="${opts.active === key ? 'active' : ''}" ${opts.active === key ? 'aria-current="page"' : ''}>${label}${ping[key] && opts.active !== key ? '<span class="ping" aria-label="needs you"></span>' : ''}</a>`;
+    const html = tab('play', '/play', '🎭 My role') + tab('host', `/host/${encodeURIComponent(opts.room)}`, '🎬 Host');
+    if (nav.innerHTML !== html) nav.innerHTML = html;
+  };
+
   // ---------- host night alerts via Web Push ----------
   // iPhone: only works once the site is added to the Home Screen and opened from there.
   function b64ToBytes(b64) {

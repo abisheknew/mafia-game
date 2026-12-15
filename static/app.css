@@ -87,6 +87,14 @@ p { margin: 0; }
 .topbar .brand { font-weight: 800; letter-spacing: 0.08em; font-size: 0.85rem; color: var(--accent); text-transform: uppercase; text-decoration: none; }
 .topbar .title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar-inner { width: 100%; max-width: 1080px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+.topbar { flex-wrap: wrap; }
+
+/* host who is also playing: switch between "My role" and "Host" */
+.mode-tabs { width: 100%; max-width: 1080px; margin: 2px auto 0; display: flex; gap: 4px; padding: 4px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; }
+.mode-tabs a { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 9px; color: var(--muted); text-decoration: none; font-weight: 700; font-size: 0.9rem; }
+.mode-tabs a.active { background: var(--surface-3); color: var(--text); box-shadow: 0 1px 0 var(--line-2) inset; }
+.mode-tabs a .ping { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
+.host-mini .row + .row { margin-top: 8px; }
 
 /* ---------- cards ---------- */
 .card {

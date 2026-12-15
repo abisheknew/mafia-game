@@ -12,6 +12,7 @@
   <div id="statusBox"><div class="status-card"><div class="headline skeleton">Loading game…</div></div></div>
   <div id="roleBox"></div>
   <div id="infoBox" class="stack"></div>
+  <div id="hostBox"></div>
   <div id="playersBox"></div>
   <div id="chatBox" class="hidden">
     <details class="disclosure" id="chatDetails">
@@ -117,9 +118,13 @@
     const pill = document.getElementById('phasePill');
     pill.className = 'pill ' + pi.pillCls; pill.textContent = pi.pill;
 
+    const hosting = !!(S.is_host && S.host && S.host.host_player === ME);
+    M.modeTabs({ room: ROOM, active: 'play', show: hosting });
+
     renderStatus(pi);
     renderRole();
     renderInfo();
+    renderHostBox(hosting);
     renderPlayers();
     renderChat();
     syncSheets();
@@ -242,6 +247,51 @@
       </div></div>`);
     }
     box.innerHTML = out.join('');
+  }
+
+  // ---------- the host is also playing: the next host step, right here ----------
+  function renderHostBox(hosting) {
+    const box = document.getElementById('hostBox');
+    if (!hosting) { box.innerHTML = ''; return; }
+    const hostUrl = `/host/${encodeURIComponent(ROOM)}`;
+    let text = '', btns = '';
+    if (!S.game_started) {
+      text = 'When everyone’s in, set up the roles and deal.';
+      btns = `<a class="btn primary block" href="${hostUrl}">Set up roles &amp; deal</a>`;
+    } else if (S.game_over) {
+      text = 'Start another round with the same players and roles.';
+      btns = `<button class="btn primary block" data-h="restart">Play again</button>`;
+    } else if (!S.interactive) {
+      text = 'You’re running this round in person.';
+    } else if (S.phase === 'night') {
+      text = `${S.night_step ? `The ${h(S.night_step.label)} is up. ` : ''}The day starts by itself once everyone has acted.`;
+      btns = `<button class="btn outline block" data-h="end-night">End night early</button>`;
+    } else if (S.phase === 'day') {
+      const v = S.voting, started = v.active || (v.log && v.log.length);
+      const pend = (S.host.pending_suicide || []).length;
+      text = v.active ? `Voting: waiting for <b>${h(v.current_voter || '')}</b>.` : pend ? 'Waiting for a final act…' : 'Discuss, vote, then start the night.';
+      btns = `${v.active ? '' : `<button class="btn day block" data-h="vote">${started ? 'New vote' : 'Start voting'}</button>`}
+        <button class="btn night block" data-h="night">Start night ${S.night_no + 1}</button>`;
+    } else {
+      text = 'Give everyone a moment to check their role.';
+      btns = `<button class="btn night block" data-h="start">Start night 1</button>`;
+    }
+    box.innerHTML = `<div class="card stack host-mini">
+      <div class="card-head" style="margin:0"><h3>You’re the host</h3><a class="btn sm ghost" href="${hostUrl}">All controls</a></div>
+      <div class="muted small">${text}</div>${btns ? `<div class="stack">${btns}</div>` : ''}</div>`;
+    const call = (rest, msg) => async e => M.act(e.currentTarget, async () => {
+      await M.api(M.roomApi(ROOM, rest), { method: 'POST' }); if (msg) M.toast(msg); load();
+    });
+    const on = (k, fn) => { const b = box.querySelector(`[data-h="${k}"]`); if (b) b.onclick = fn; };
+    on('restart', call('restart', 'Back to the lobby'));
+    on('start', call('start-game'));
+    on('night', call('start-night'));
+    on('vote', call('start-voting', 'Voting started'));
+    on('end-night', async e => {
+      const btn = e.currentTarget;
+      if (!(await M.confirmSheet({ title: 'End the night early?', body: 'Roles that haven’t acted yet will do nothing tonight.', ok: 'End night & reveal', tone: 'day' }))) return;
+      M.act(btn, async () => { await M.api(M.roomApi(ROOM, 'start-day'), { method: 'POST' }); load(); });
+    });
   }
 
   function renderPlayers() {

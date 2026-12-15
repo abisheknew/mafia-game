@@ -188,6 +188,30 @@ def _is_host(room_name, room):
     host_room = request.cookies.get('host_room')
     return bool(host_token and host_room == room_name and host_token == room.get('host_token'))
 
+
+# ----------------- Host who is also a player -----------------
+# The host can join their own room as a player from the host dashboard (same browser /
+# installed app). While they play, the host views are "spoiler-free": the server sends the
+# host only what any player could see (no other players' roles, no night choices or actors,
+# no spectator chat) unless the host explicitly chooses to reveal roles. Like any player,
+# everything is revealed once the host-player is eliminated or the game is over.
+
+def _host_player(room):
+    """Name of the player the host is playing as, if they are still in the room."""
+    name = room.get('host_player')
+    if name and any(p['name'] == name for p in room.get('players', [])):
+        return name
+    return None
+
+
+def _host_spoiler_free(room):
+    hp = _host_player(room)
+    if not hp or room.get('host_spoilers') or room.get('game_over'):
+        return False
+    if room.get('game_started') and hp in room.get('eliminated_players', []):
+        return False
+    return True
+
 # Load descriptions on startup
 load_roles_data()
 
@@ -2217,8 +2241,10 @@ def api_room_state(room_name):
                                    if p != requester and _faction_of_player(room, p).lower() == 'mafia']
         data['me'] = me
 
-        # Who acts right now (night) - names only shown to host; players just see the step label
-        reveal_all = is_host or (me is not None and game_started and (not me['alive'] or bool(room.get('game_over'))))
+        # Who acts right now (night) - names only shown to host; players just see the step label.
+        # A host who is also playing gets the same view as a player unless they chose spoilers.
+        spoiler_free = is_host and _host_spoiler_free(room)
+        reveal_all = (is_host and not spoiler_free) or (me is not None and game_started and (not me['alive'] or bool(room.get('game_over'))))
         if reveal_all and game_started:
             data['assignments'] = [{'name': p['name'], 'role': assignments.get(p['name']),
                                     'faction': _faction_of_player(room, p['name']),
@@ -2227,13 +2253,19 @@ def api_room_state(room_name):
 
         if is_host:
             na = room.get('night_actions', {}) or {}
+            steps = _night_steps_overview(room) if phase == 'night' else []
+            if spoiler_free:
+                steps = [dict(st, actor=None, choice=None) for st in steps]
             data['host'] = {
                 'roles': list(room.get('roles', [])),
                 'password_set': room.get('player_password') is not None,
-                'night_steps': _night_steps_overview(room) if phase == 'night' else [],
+                'night_steps': steps,
                 'night_complete': phase == 'night' and all((s['done'] or not s['present']) for s in _night_steps_overview(room)),
-                'mafia_chooser': na.get('mafia_final_chooser'),
+                'mafia_chooser': None if spoiler_free else na.get('mafia_final_chooser'),
                 'pending_suicide': list((room.get('pending_suicide') or {}).keys()),
+                'host_player': _host_player(room),
+                'spoiler_free': spoiler_free,
+                'spoilers_on': bool(_host_player(room) and room.get('host_spoilers')),
             }
 
     resp = jsonify(data)
@@ -2366,6 +2398,8 @@ def api_assign_roles(room_name):
             room['assignment_factions'][player_name] = faction
 
         room['game_started'] = True
+        # a new deal is a new secret: a playing host is spoiler-free again
+        room['host_spoilers'] = False
 
     return jsonify({'success': True})
 
@@ -2414,6 +2448,7 @@ def api_restart(room_name):
         room['eliminated_players'] = []
         room['assignment_factions'] = {}
         room['game_started'] = False
+        room['host_spoilers'] = False
         # reset phase and night-related state
         room['phase'] = 'lobby'
         room['game_over'] = False
@@ -2837,6 +2872,58 @@ def api_kill_player(room_name):
             pass
 
     return jsonify({'success': True, 'message': f'{player_name} has been eliminated'})
+
+
+@app.route('/api/rooms/<room_name>/host-join', methods=['POST'])
+def api_host_join(room_name):
+    """Host-only: join your own room as a player from the host dashboard. Sets the player
+    cookies on this browser, so the same app holds both the host and the player session."""
+    room = get_room_or_404(room_name)
+    if not room:
+        return jsonify({'error': 'Room not found or expired'}), 404
+    if not _is_host(room_name, room):
+        return jsonify({'error': 'Unauthorized'}), 403
+    name = ' '.join(request.form.get('name', '').split())[:30]
+    if not name:
+        return jsonify({'error': 'Please enter your name'}), 400
+    if name.lower() == 'moderator':
+        return jsonify({'error': 'Please pick a different name'}), 400
+
+    _, _, existing = _find_player_session()
+    with lock:
+        if existing is not None and any(p is existing for p in room['players']):
+            # this browser already plays in this room (e.g. joined via the link before)
+            player = existing
+        else:
+            hp = _host_player(room)
+            if hp:
+                return jsonify({'error': f'You are already playing as {hp}'}), 400
+            if room.get('game_started'):
+                return jsonify({'error': 'A game is in progress - join after it ends, or restart the game'}), 400
+            if any(p['name'].lower() == name.lower() for p in room['players']):
+                return jsonify({'error': f'"{name}" is already taken in this room - try another name'}), 400
+            player = {'name': name, 'device_id': get_device_id()}
+            _ensure_player_token(player)
+            room['players'].append(player)
+            _assign_chat_color_for_player(room, name)
+        room['host_player'] = player['name']
+        room['host_spoilers'] = False
+    resp = jsonify({'success': True, 'name': player['name'], 'token': player['token']})
+    return set_player_cookies(resp, room_name, player)
+
+
+@app.route('/api/rooms/<room_name>/host-spoilers', methods=['POST'])
+def api_host_spoilers(room_name):
+    """Host-only: a playing host chooses to see (show=true) or hide (show=false) all roles."""
+    room = get_room_or_404(room_name)
+    if not room:
+        return jsonify({'error': 'Room not found or expired'}), 404
+    if not _is_host(room_name, room):
+        return jsonify({'error': 'Unauthorized'}), 403
+    show = str(request.form.get('show', '')).lower() in ('1', 'true', 'yes', 'on')
+    with lock:
+        room['host_spoilers'] = show
+    return jsonify({'success': True, 'spoilers_on': show})
 
 
 @app.route('/api/rooms/<room_name>/kick-player', methods=['POST'])

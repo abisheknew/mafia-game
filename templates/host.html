@@ -19,7 +19,7 @@
   </div>
   <div class="stack-lg" style="max-width:560px; width:100%; margin:0 auto">
     <details class="disclosure" id="chatDetails">
-      <summary><span>Room chat</span><span class="pill hidden" id="chatBadge">new</span></summary>
+      <summary><span id="chatTitle">Room chat</span><span class="pill hidden" id="chatBadge">new</span></summary>
       <div class="body" id="chatMount"></div>
     </details>
     <details class="disclosure" id="settingsDetails">
@@ -92,6 +92,9 @@
   const totalRoles = () => (roles || []).reduce((a, r) => a + (parseInt(r.count) || 0), 0);
   const alive = () => S.players.filter(p => p.alive).map(p => p.name);
   const roleOf = n => ((S.assignments || []).find(a => a.name === n) || {});
+  const playing = () => !!(S.host && S.host.host_player);
+  const meIsHostPlayer = () => !!(S.me && S.host && S.host.host_player === S.me.name);
+  const myTurn = () => !!(meIsHostPlayer() && S.me && ((S.me.action && S.me.alive) || S.voting.my_turn || S.me.suicide_choices));
   const factionFor = name => { const p = pool.find(x => x.name.toLowerCase() === String(name).toLowerCase()); return p ? p.faction : ''; };
 
   // ---------- render ----------
@@ -118,12 +121,18 @@
     document.body.className = S.game_started && S.interactive && !S.game_over ? (S.phase === 'night' ? 'phase-night' : S.phase === 'day' ? 'phase-day' : '') : '';
     document.getElementById('shareTop').classList.toggle('hidden', !S.game_started);
 
+    M.modeTabs({ room: ROOM, active: 'host', show: meIsHostPlayer(), ping: { play: myTurn() } });
+
     if (!S.game_started) renderLobby(); else renderGame();
     renderSettings();
-    if (!chat) chat = M.chat(document.getElementById('chatMount'), {
-      room: ROOM, me: 'Moderator', roleOf: n => roleOf(n).role || null,
+    // While the host plays, the in-game chat (dead players talking about roles) would spoil it
+    const chatOk = !(S.host.spoiler_free && S.game_started && !S.game_over);
+    document.getElementById('chatDetails').classList.toggle('hidden', !chatOk);
+    if (chatOk && !chat) chat = M.chat(document.getElementById('chatMount'), {
+      room: ROOM, me: meIsHostPlayer() ? S.me.name : 'Moderator', roleOf: n => roleOf(n).role || null,
       onMessage: () => { if (!document.getElementById('chatDetails').open) document.getElementById('chatBadge').classList.remove('hidden'); },
     });
+    else if (!chatOk && chat) { chat.stop(); chat = null; document.getElementById('chatMount').innerHTML = ''; }
     M.keepAwake(S.game_started && !S.game_over);
   }
 
@@ -143,16 +152,31 @@
       const fc = M.factionClass(a.faction);
       return `<div class="list-item ${p.alive ? '' : 'dead'}">
         ${M.avatar(p.name)}
-        <span class="grow" style="min-width:0;display:flex;gap:6px;align-items:center"><span class="name">${h(p.name)}</span>${p.alive ? '' : '<span>💀</span>'}</span>
-        ${!lobby && a.role ? `<span class="pill fbg-${fc || 'neutral'}" ${showRoles ? '' : 'style="filter:blur(6px)"'}>${h(a.role)}</span>` : ''}
+        <span class="grow" style="min-width:0;display:flex;gap:6px;align-items:center"><span class="name">${h(p.name)}</span>${p.name === S.host.host_player ? '<span class="faint tiny">you</span>' : ''}${p.alive ? '' : '<span>💀</span>'}</span>
+        ${!lobby && a.role ? `<span class="pill fbg-${fc || 'neutral'}" ${showRoles || playing() ? '' : 'style="filter:blur(6px)"'}>${h(a.role)}</span>` : ''}
         <button class="icon-btn" data-menu="${h(p.name)}" aria-label="Options for ${h(p.name)}">⋯</button>
       </div>`;
     }).join('');
     const aliveN = S.players.filter(p => p.alive).length;
+    let roleBtn = '';
+    if (!lobby) {
+      if (!playing()) roleBtn = `<button class="btn sm ghost" data-toggle-roles>${showRoles ? 'Hide roles' : 'Show roles'}</button>`;
+      else if (S.host.spoiler_free) roleBtn = `<button class="btn sm ghost" data-spoilers="1">Reveal roles…</button>`;
+      else if (S.host.spoilers_on) roleBtn = `<button class="btn sm ghost" data-spoilers="0">Hide roles</button>`;
+    }
+    let note = '';
+    if (lobby && !playing()) {
+      note = `<button class="btn outline block mt-12" data-host-join>🙋 Play in this game too</button>
+        <div class="faint small center mt-8">Join as a player from this screen - no second browser needed.</div>`;
+    } else if (playing() && !meIsHostPlayer()) {
+      note = `<div class="faint small mt-12">You’re playing as <b>${h(S.host.host_player)}</b> on another device or browser.</div>`;
+    }
+    if (!lobby && S.host.spoiler_free) note += `<div class="faint small mt-12">🙈 Roles are hidden because you’re playing. You can still run the whole game from here.</div>`;
     return `<div class="card">
-      <div class="card-head"><h2>${lobby ? 'Players' : 'Players & roles'}</h2>
-        <div class="row">${lobby ? `<span class="sub">${S.players.length}</span>` : `<span class="sub">${aliveN} alive</span><button class="btn sm ghost" data-toggle-roles>${showRoles ? 'Hide roles' : 'Show roles'}</button>`}</div></div>
+      <div class="card-head"><h2>${lobby || S.host.spoiler_free ? 'Players' : 'Players & roles'}</h2>
+        <div class="row">${lobby ? `<span class="sub">${S.players.length}</span>` : `<span class="sub">${aliveN} alive</span>${roleBtn}`}</div></div>
       ${rows ? `<div class="list">${rows}</div>` : `<div class="empty">No one yet. Share the link - players show up here the moment they join.</div>`}
+      ${note}
     </div>`;
   }
 
@@ -233,7 +257,7 @@
       const list = steps.map((s, i) => `<div class="step ${s.done ? 'done' : ''} ${s.current && !s.done ? 'current' : ''}">
           <span class="dot">${s.done ? '✓' : i + 1}</span>
           <div class="grow"><div class="what">${h(s.label)}</div><div class="faint tiny">${h(s.actor || '')}</div></div>
-          <span class="step-choice">${s.done ? (s.choice ? h(s.choice) : '<span class="faint">no one</span>') : (s.current ? '<span style="color:#c7d2fe">choosing…</span>' : '')}</span>
+          <span class="step-choice">${s.done ? (S.host.spoiler_free ? '<span class="faint">done</span>' : s.choice ? h(s.choice) : '<span class="faint">no one</span>') : (s.current ? '<span style="color:#c7d2fe">choosing…</span>' : '')}</span>
         </div>`).join('');
       const cur = steps.find(s => s.current && !s.done);
       return `<div class="status-card night"><div class="section-label">Night ${S.night_no}</div>
@@ -280,8 +304,15 @@
       </div></div>`;
   }
 
+  function turnBanner() {
+    if (!myTurn()) return '';
+    const what = S.me.suicide_choices ? 'Your final act is waiting' : S.voting.my_turn ? 'It’s your turn to vote' : 'It’s your turn tonight 🌙';
+    return `<a class="alert warn" href="/play" style="display:flex;align-items:center;gap:10px;text-decoration:none">
+      <span class="grow"><b>${what}</b><br><span class="small">As a player - open My role to choose.</span></span><span class="btn sm primary">Go</span></a>`;
+  }
+
   function renderGame() {
-    document.getElementById('colMain').innerHTML = controlCard();
+    document.getElementById('colMain').innerHTML = turnBanner() + controlCard();
     document.getElementById('colSide').innerHTML = playersCard(false);
     bindCommon();
   }
@@ -333,6 +364,8 @@
     root.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { M.toast((await M.copy(JOIN_URL)) ? 'Link copied' : 'Copy failed', null, 1400); });
     root.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => playerMenu(b.dataset.menu));
     root.querySelectorAll('[data-toggle-roles]').forEach(b => b.onclick = () => { showRoles = !showRoles; render(); });
+    root.querySelectorAll('[data-host-join]').forEach(b => b.onclick = hostJoinSheet);
+    root.querySelectorAll('[data-spoilers]').forEach(b => b.onclick = () => setSpoilers(b.dataset.spoilers === '1'));
     root.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { roles[+b.dataset.inc].count++; rolesChanged(); });
     root.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const i = +b.dataset.dec; roles[i].count--; if (roles[i].count < 1) roles.splice(i, 1); rolesChanged(); });
     root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => addRole(b.dataset.add, factionFor(b.dataset.add)));
@@ -397,7 +430,7 @@
       await api('assign', { method: 'POST' });
       // Manual mode has no nights: go straight to a running game so voting is available
       if (!S.interactive) await api('start-game', { method: 'POST' });
-      M.toast('Roles dealt 🎭');
+      M.toast(meIsHostPlayer() ? 'Roles dealt 🎭 - tap My role to see yours' : 'Roles dealt 🎭', null, 2600);
       await load();
     });
   }
@@ -414,11 +447,12 @@
     const p = S.players.find(x => x.name === name) || {};
     const a = roleOf(name);
     const canKill = S.game_started && p.alive;
+    const self = name === S.host.host_player;
     const el = M.sheet(`
       <div class="row">${M.avatar(name)}<div class="grow"><h2>${h(name)}</h2>${a.role ? `<div class="muted small">${h(a.role)} · ${p.alive ? 'alive' : 'dead'}</div>` : ''}</div></div>
       <div class="stack mt-16">
         ${canKill ? '<button class="btn block outline" data-kill>Eliminate</button>' : ''}
-        <button class="btn block danger" data-kick>Remove from room</button>
+        <button class="btn block danger" data-kick>${self ? 'Stop playing (host only)' : 'Remove from room'}</button>
         <button class="btn block ghost" data-cancel>Cancel</button>
       </div>`, { key: 'menu' });
     el.querySelector('[data-cancel]').onclick = M.closeSheet;
@@ -426,9 +460,46 @@
     if (k) k.onclick = () => M.act(k, async () => { await api('kill-player', { method: 'POST', form: { player_name: name } }); M.closeSheet(); M.toast(`${name} eliminated`); load(); });
     const kk = el.querySelector('[data-kick]');
     kk.onclick = async () => {
-      if (S.game_started && !(await M.confirmSheet({ title: `Remove ${name}?`, body: 'They’ll need the link to rejoin, and won’t have a role until the next game.', ok: 'Remove' }))) return;
-      M.act(null, async () => { await api('kick-player', { method: 'POST', form: { player_name: name } }); M.closeSheet(); M.toast(`${name} removed`); load(); });
+      if (self) {
+        if (!(await M.confirmSheet({ title: 'Stop playing?', body: 'You’ll leave the player list and just host. You can join again in the lobby.', ok: 'Stop playing' }))) return;
+      } else if (S.game_started && !(await M.confirmSheet({ title: `Remove ${name}?`, body: 'They’ll need the link to rejoin, and won’t have a role until the next game.', ok: 'Remove' }))) return;
+      M.act(null, async () => {
+        await api('kick-player', { method: 'POST', form: { player_name: name } });
+        if (self) M.session.clearPlayer();
+        M.closeSheet(); M.toast(self ? 'You’re just hosting now' : `${name} removed`); load();
+      });
     };
+  }
+
+  function hostJoinSheet() {
+    const el = M.sheet(`<div class="section-label">Host &amp; player</div><h2 class="mt-4">Play in this game too</h2>
+      <p class="muted mt-8">You’ll get a secret role like everyone else. While you play, this host screen hides everyone’s roles and night choices, so nothing is spoiled - you can still run the game. Switch between <b>My role</b> and <b>Host</b> at the top.</p>
+      <form class="stack mt-16" data-join autocomplete="off">
+        <input class="input" name="name" maxlength="30" placeholder="Your name" autocomplete="nickname" autocapitalize="words" value="${h(M.session.lastName())}" required />
+        <button class="btn primary lg block" type="submit">Join as a player</button>
+        <button class="btn ghost block" type="button" data-cancel>Cancel</button>
+      </form>`, { key: 'host-join' });
+    el.querySelector('[data-cancel]').onclick = M.closeSheet;
+    const f = el.querySelector('[data-join]');
+    f.onsubmit = e => {
+      e.preventDefault();
+      const btn = f.querySelector('[type=submit]');
+      M.act(btn, async () => {
+        const d = await api('host-join', { method: 'POST', form: { name: f.elements.namedItem('name').value } });
+        M.session.savePlayer(ROOM, d.name, d.token);
+        M.closeSheet(); M.toast(`You’re in as ${d.name} 🎭`, null, 2400); load();
+      });
+    };
+    setTimeout(() => { const i = f.elements.namedItem('name'); if (i && !i.value) i.focus(); }, 50);
+  }
+
+  async function setSpoilers(show) {
+    if (show && !(await M.confirmSheet({
+      title: 'Reveal everyone’s roles?',
+      body: 'You’re playing in this game, so this spoils it for you. Use it only if you need to sort something out as the host. Roles hide again automatically when you deal a new game.',
+      ok: 'Reveal roles', tone: 'primary',
+    }))) return;
+    M.act(null, async () => { await api('host-spoilers', { method: 'POST', form: { show: show ? '1' : '0' } }); load(); });
   }
 
   function lynchSheet() {
